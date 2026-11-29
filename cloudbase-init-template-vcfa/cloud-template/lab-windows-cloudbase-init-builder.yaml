@@ -1,0 +1,32 @@
+formatVersion: 1
+inputs:
+  vmName:
+    type: string
+    title: Builder VM name
+    default: wincbi
+  cpuCount:
+    type: integer
+    title: vCPUs
+    default: 4
+  memoryMb:
+    type: integer
+    title: Memory (MB)
+    default: 8192
+resources:
+  builder-vm:
+    type: Cloud.vSphere.Machine
+    properties:
+      name: ${input.vmName}
+      imageRef: windows2022_template
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: ${input.memoryMb}
+      customizationSpec: windows
+      networks:
+        - network: ${resource.mgmt-net.id}
+          assignment: static
+  mgmt-net:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: net:lab-vm-mgmt
