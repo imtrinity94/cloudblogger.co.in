@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.0 - 2026-11-29
+- Added the vRO package `in.co.cloudblogger.windowscustomdisks_v1.1.0_20261129.package` (workflow, Guest OS Script Engine, guest scripts, config element without the password).
+
 ## 1.1.0 - 2026-11-20
 - Workflow `LAB - EBS - CompProv Post - Configure Windows Disks` 1.1.0: runs the guest script through Guest OS Script Engine instead of Run Script in Linux or Windows (Consolidated).
 - Added the read-only check script `lab-windows-disk-check.ps1`.

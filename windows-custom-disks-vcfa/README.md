@@ -19,7 +19,7 @@ Companion to the cloudblogger.co.in post *Custom disks with drive letters and la
 | `workflow/configure-windows-disks.js` | Script of the workflow `LAB - EBS - CompProv Post - Configure Windows Disks` (1.1.0) |
 | `guest-scripts/lab-windows-custom-disks.ps1` | Guest script: matches disks by SCSI address, sets letter and label |
 | `guest-scripts/lab-windows-disk-check.ps1` | Read-only check: volumes, labels, disk states, last boot |
-| `in.co.cloudblogger.windowscustomdisks_v1.1.0_20261120.package` | vRO package (to be added) |
+| `package/in.co.cloudblogger.windowscustomdisks_v1.1.0_20261129.package` | vRO package (config element exported without the password) |
 
 Orchestrator objects in the package:
 
