@@ -14,6 +14,7 @@ Companion to the cloudblogger.co.in post *Testing the Orchestrator Net plug-in e
 | `cloud-template/lab-net-test-server.yaml` | Cloud template `LAB - Net Test Server - Ubuntu`: the test server |
 | `actions/*.js` | Scripts of the four test actions, as in the package |
 | `snippets/*.js` | The five tested snippets from the blog post |
+| `screenshots/` | A full run of the runner workflow: log and summary output |
 
 Orchestrator objects in the package:
 
@@ -51,6 +52,10 @@ The config element is not in the package because it holds passwords. Create it y
 
 4. Optional, for the SSL cases: run **Library > Configuration > SSL Trust Manager > Import a certificate from URL** with `<host>:993` (one import covers all ports, they share the certificate). Without it the SSL cases are recorded as INFO with `certificate_unknown`.
 5. Run `LAB - Net - Run Plugin Tests` and tick the classes you want. A full run takes about 2 minutes. The `summary` output lists pass/fail/info counts; the four report outputs hold the JSON for every case.
+
+![Run of LAB - Net - Run Plugin Tests](screenshots/01-run-logs.png)
+
+![Summary output](screenshots/02-summary-output.png)
 
 To get the seeded data back after your own experiments, SSH to the server and run `sudo nettest-reseed`.
 
