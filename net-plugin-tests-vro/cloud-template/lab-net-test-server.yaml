@@ -1,0 +1,443 @@
+formatVersion: 2
+# LAB - Net Test Server - Ubuntu
+# Ubuntu 24.04 target for testing the Orchestrator Net plug-in (FTPClient, IMAPClient, POP3Client, TelnetClient).
+# FTP 21 (plain + explicit FTPS), FTPS implicit 990, IMAP 143 / IMAPS 993, POP3 110 / POP3S 995 (APOP enabled),
+# Telnet 23, Telnet over TLS 992. One test user with seeded files and mail.
+# Progress: guestinfo.nettest.status (vCenter) or /var/log/nettest-install.log
+outputs:
+  __deploymentOverview:
+    value: |
+      ### Lab Net protocol test server
+
+      <table>
+        <tr><td><b>VM name</b></td><td>${resource.netTestServer.resourceName}</td></tr>
+        <tr><td><b>IP address</b></td><td>${input.ipAddress}/${input.prefixLength} (gw ${input.gateway})</td></tr>
+        <tr><td><b>FTP</b></td><td><code>${input.ipAddress}:21</code> plain or explicit FTPS (AUTH TLS), anonymous read-only; passive 40000-40049</td></tr>
+        <tr><td><b>FTPS implicit</b></td><td><code>${input.ipAddress}:990</code>; passive 40050-40099</td></tr>
+        <tr><td><b>IMAP</b></td><td><code>${input.ipAddress}:143</code> / IMAPS <code>993</code></td></tr>
+        <tr><td><b>POP3</b></td><td><code>${input.ipAddress}:110</code> / POP3S <code>995</code>, APOP enabled</td></tr>
+        <tr><td><b>Telnet</b></td><td><code>${input.ipAddress}:23</code> / TLS <code>992</code></td></tr>
+        <tr><td><b>Test user</b></td><td><code>${input.testUsername}</code> (FTP, mail, telnet)</td></tr>
+        <tr><td><b>OS login</b></td><td><code>ssh ${input.osUsername}@${input.ipAddress}</code></td></tr>
+      </table>
+
+      Setup finishes a few minutes after the deployment completes.
+      Progress: VM advanced setting <code>guestinfo.nettest.status</code> or <code>/var/log/nettest-install.log</code>.
+      Reseed the test data at any time with <code>sudo nettest-reseed</code>.
+inputs:
+  vmName:
+    type: string
+    title: VM name
+    description: vCenter VM name and guest hostname. Lowercase letters, digits and hyphens.
+    pattern: '^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$'
+    default: lab-nettest01
+  imageRef:
+    type: string
+    title: VM template
+    description: vCenter VM template (or content library item) to clone. Needs cloud-init and open-vm-tools.
+    default: ubuntu24_template
+  cpuCount:
+    type: integer
+    title: vCPUs
+    minimum: 1
+    maximum: 4
+    default: 2
+  memoryGb:
+    type: integer
+    title: Memory (GB)
+    minimum: 1
+    maximum: 8
+    default: 2
+  bootDiskGb:
+    type: integer
+    title: Boot disk size (GB)
+    description: Must be at least the VM template disk size (40 GB for the Ubuntu 24.04 lab template).
+    minimum: 40
+    maximum: 200
+    default: 40
+  networkTag:
+    type: string
+    title: Network
+    description: Value of the net capability tag on the target network.
+    oneOf:
+      - title: VM Management (10.20.44.0/24, VLAN 404)
+        const: lab-vm-mgmt
+    default: lab-vm-mgmt
+  ipAddress:
+    type: string
+    title: IP address
+    description: Free static IPv4 address on the selected network.
+    pattern: '^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$'
+  prefixLength:
+    type: integer
+    title: Prefix length
+    minimum: 8
+    maximum: 30
+    default: 24
+  gateway:
+    type: string
+    title: Default gateway
+    default: 10.20.44.1
+  dnsServers:
+    type: string
+    title: DNS servers
+    description: Comma separated.
+    default: 10.20.44.11,10.20.44.12
+  dnsDomain:
+    type: string
+    title: DNS domain
+    default: vmw.lab
+  ntpServers:
+    type: string
+    title: NTP servers
+    description: Comma separated. Leave blank to keep the image default.
+    default: 10.20.44.11,10.20.44.12
+  testUsername:
+    type: string
+    title: Test user
+    description: Account used for FTP, IMAP, POP3 and Telnet tests.
+    pattern: '^[a-z_][a-z0-9_-]{1,30}$'
+    default: nettest
+  testPassword:
+    type: string
+    title: Test user password
+    description: Letters and digits only (also used as the APOP secret).
+    encrypted: true
+    pattern: '^[A-Za-z0-9]{8,40}$'
+  osUsername:
+    type: string
+    title: OS login user
+    description: Linux sudo user created in the guest (SSH password login enabled).
+    pattern: '^[a-z_][a-z0-9_-]{1,30}$'
+    default: nettestadmin
+  osPassword:
+    type: string
+    title: OS login password
+    encrypted: true
+    minLength: 8
+resources:
+  netTestNetwork:
+    type: Cloud.vSphere.Network
+    metadata:
+      layoutPosition:
+        - 1
+        - 0
+    properties:
+      networkType: existing
+      constraints:
+        - tag: '${"net:" + input.networkTag}'
+  netTestServer:
+    type: Cloud.vSphere.Machine
+    metadata:
+      layoutPosition:
+        - 0
+        - 0
+    properties:
+      name: ${input.vmName}
+      imageRef: ${input.imageRef}
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: ${input.memoryGb * 1024}
+      storage:
+        bootDiskCapacityInGB: ${input.bootDiskGb}
+      networks:
+        - network: ${resource.netTestNetwork.id}
+      cpIpAddress: ${input.ipAddress}
+      cpRole: nettest
+      # First boot, in order: 1) OS login user  2) static IP + DNS  3) NTP  4) packages + certificate
+      # 5) vsftpd (21 + implicit 990)  6) Dovecot IMAP/POP3  7) telnetd + stunnel 992  8) test data + self-test
+      cloudConfig: |
+        #cloud-config
+        preserve_hostname: false
+        hostname: ${input.vmName}
+        fqdn: ${input.vmName}.${input.dnsDomain}
+        manage_etc_hosts: true
+        ssh_pwauth: true
+        write_files:
+          - path: /etc/ssh/sshd_config.d/01-password-auth.conf
+            permissions: '0644'
+            content: |
+              PasswordAuthentication yes
+              KbdInteractiveAuthentication yes
+          - path: /root/nettest-install.env
+            permissions: '0600'
+            content: |
+              NET_IP=${input.ipAddress}
+              NET_PREFIX=${input.prefixLength}
+              NET_GW=${input.gateway}
+              NET_DNS=${input.dnsServers}
+              NET_DOMAIN=${input.dnsDomain}
+              NTP_SERVERS=${input.ntpServers}
+              TEST_USER=${input.testUsername}
+              TEST_PASS=${input.testPassword}
+          - path: /usr/local/sbin/nettest-status.sh
+            permissions: '0755'
+            content: |
+              #!/bin/bash
+              # Usage: nettest-status.sh "<text>" - logs a step and publishes it to guestinfo.nettest.status
+              echo "$(date '+%F %T') $1" >> /var/log/nettest-install.log
+              vmware-rpctool "info-set guestinfo.nettest.status $1" >/dev/null 2>&1 || true
+          - path: /usr/local/sbin/add-login-user.sh
+            permissions: '0700'
+            content: |
+              #!/bin/bash
+              # Usage: add-login-user.sh "<username>" "<password>" [sudo]
+              U="$1"; P="$2"
+              if [ -z "$U" ]; then exit 0; fi
+              id "$U" >/dev/null 2>&1 || useradd -m -s /bin/bash "$U"
+              if [ "$3" = "sudo" ]; then usermod -aG sudo "$U"; fi
+              if [ -n "$P" ]; then echo "$U:$P" | chpasswd; passwd -u "$U" >/dev/null 2>&1; fi
+              /usr/local/sbin/nettest-status.sh "1/8 user $U ready"
+          - path: /usr/local/sbin/set-static-ip.sh
+            permissions: '0700'
+            content: |
+              #!/bin/bash
+              # Applies a static IPv4 config to the first NIC through netplan.
+              ENVF=/root/nettest-install.env
+              getv() { grep "^$1=" "$ENVF" | head -n1 | cut -d= -f2-; }
+              IP=$(getv NET_IP); PFX=$(getv NET_PREFIX); GW=$(getv NET_GW)
+              DNS=$(getv NET_DNS | tr -d ' ' | sed 's/,/, /g'); DOM=$(getv NET_DOMAIN)
+              NIC=$(ls /sys/class/net | grep -v '^lo$' | head -n1)
+              echo 'network: {config: disabled}' > /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+              mkdir -p /etc/netplan/backup
+              for F in /etc/netplan/*.yaml; do [ -e "$F" ] && mv "$F" /etc/netplan/backup/; done
+              cat > /etc/netplan/60-static.yaml <<EOF
+              network:
+                version: 2
+                ethernets:
+                  $NIC:
+                    dhcp4: false
+                    dhcp6: false
+                    addresses: [$IP/$PFX]
+                    routes:
+                      - to: default
+                        via: $GW
+                    nameservers:
+                      addresses: [$DNS]
+                      search: [$DOM]
+              EOF
+              chmod 600 /etc/netplan/60-static.yaml
+              netplan apply
+              for i in $(seq 1 24); do
+                if timeout 5 getent hosts archive.ubuntu.com >/dev/null; then
+                  /usr/local/sbin/nettest-status.sh "2/8 network ready $NIC $IP/$PFX"
+                  exit 0
+                fi
+                sleep 5
+              done
+              /usr/local/sbin/nettest-status.sh "2/8 WARNING $IP/$PFX set but DNS not resolving archive.ubuntu.com"
+          - path: /usr/local/sbin/set-ntp.sh
+            permissions: '0755'
+            content: |
+              #!/bin/bash
+              NTP_LIST=$(grep '^NTP_SERVERS=' /root/nettest-install.env | cut -d= -f2- | tr ',;' '  ' | xargs)
+              if [ -z "$NTP_LIST" ]; then exit 0; fi
+              mkdir -p /etc/systemd/timesyncd.conf.d
+              printf "[Time]\nNTP=%s\n" "$NTP_LIST" > /etc/systemd/timesyncd.conf.d/custom-ntp.conf
+              timedatectl set-ntp true
+              systemctl restart systemd-timesyncd
+              /usr/local/sbin/nettest-status.sh "3/8 ntp set to $NTP_LIST"
+          - path: /etc/vsftpd.conf.nettest
+            permissions: '0644'
+            content: |
+              # Port 21: plain FTP or explicit FTPS (AUTH TLS). Anonymous read-only from /srv/ftp.
+              listen=YES
+              listen_ipv6=NO
+              listen_port=21
+              anonymous_enable=YES
+              anon_root=/srv/ftp
+              no_anon_password=YES
+              local_enable=YES
+              write_enable=YES
+              local_umask=022
+              dirmessage_enable=NO
+              use_localtime=YES
+              xferlog_enable=YES
+              xferlog_file=/var/log/vsftpd.log
+              connect_from_port_20=YES
+              chroot_local_user=NO
+              secure_chroot_dir=/var/run/vsftpd/empty
+              pam_service_name=vsftpd
+              utf8_filesystem=YES
+              pasv_enable=YES
+              pasv_min_port=40000
+              pasv_max_port=40049
+              ftpd_banner=Lab Net test FTP ready
+              ssl_enable=YES
+              allow_anon_ssl=NO
+              force_local_data_ssl=NO
+              force_local_logins_ssl=NO
+              require_ssl_reuse=NO
+              ssl_tlsv1=NO
+              ssl_sslv2=NO
+              ssl_sslv3=NO
+              ssl_ciphers=HIGH
+              rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem
+              rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key
+          - path: /etc/vsftpd-implicit.conf
+            permissions: '0644'
+            content: |
+              # Port 990: implicit FTPS (TLS from the first byte). Local users only.
+              listen=YES
+              listen_ipv6=NO
+              listen_port=990
+              implicit_ssl=YES
+              anonymous_enable=NO
+              local_enable=YES
+              write_enable=YES
+              local_umask=022
+              use_localtime=YES
+              chroot_local_user=NO
+              secure_chroot_dir=/var/run/vsftpd/empty
+              pam_service_name=vsftpd
+              utf8_filesystem=YES
+              pasv_enable=YES
+              pasv_min_port=40050
+              pasv_max_port=40099
+              ftpd_banner=Lab Net test FTPS implicit ready
+              ssl_enable=YES
+              force_local_data_ssl=YES
+              force_local_logins_ssl=YES
+              require_ssl_reuse=NO
+              ssl_tlsv1=NO
+              ssl_sslv2=NO
+              ssl_sslv3=NO
+              ssl_ciphers=HIGH
+              rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem
+              rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key
+          - path: /etc/systemd/system/vsftpd-implicit.service
+            permissions: '0644'
+            content: |
+              [Unit]
+              Description=vsftpd implicit FTPS on port 990
+              After=network-online.target
+
+              [Service]
+              ExecStartPre=-/bin/mkdir -p /var/run/vsftpd/empty
+              ExecStart=/usr/sbin/vsftpd /etc/vsftpd-implicit.conf
+              Restart=always
+
+              [Install]
+              WantedBy=multi-user.target
+          - path: /etc/dovecot/conf.d/99-nettest.conf
+            permissions: '0644'
+            content: |
+              # IMAP 143/993, POP3 110/995. Plain-text logins allowed (lab test only). APOP via passwd-file.
+              protocols = imap pop3
+              listen = *
+              disable_plaintext_auth = no
+              auth_mechanisms = plain login apop
+              mail_location = maildir:~/Maildir
+              ssl = yes
+              ssl_cert = </etc/ssl/certs/ssl-cert-snakeoil.pem
+              ssl_key = </etc/ssl/private/ssl-cert-snakeoil.key
+              pop3_uidl_format = %08Xu%08Xv
+              passdb {
+                driver = passwd-file
+                args = scheme=PLAIN username_format=%u /etc/dovecot/nettest.passwd
+              }
+          - path: /etc/stunnel/telnets.conf
+            permissions: '0644'
+            content: |
+              ; Telnet over TLS on 992 -> local telnetd on 23
+              pid = /run/stunnel-telnets.pid
+              [telnets]
+              accept = 992
+              connect = 127.0.0.1:23
+              cert = /etc/ssl/certs/ssl-cert-snakeoil.pem
+              key = /etc/ssl/private/ssl-cert-snakeoil.key
+          - path: /usr/local/sbin/nettest-reseed
+            permissions: '0700'
+            content: |
+              #!/bin/bash
+              # Rebuilds the test user's FTP files and mailboxes to a known state. Run with sudo.
+              set -e
+              U=$(cat /etc/nettest-user)
+              H=$(getent passwd "$U" | cut -d: -f6)
+              # FTP data
+              rm -rf "$H/ftp"
+              mkdir -p "$H/ftp/sub dir/nested" "$H/ftp/empty-dir" "$H/ftp/upload"
+              printf 'Hello from the lab FTP server\nline 2\n' > "$H/ftp/hello.txt"
+              : > "$H/ftp/empty.txt"
+              printf 'spaces in name\n' > "$H/ftp/sub dir/file with spaces.txt"
+              printf 'nested\n' > "$H/ftp/sub dir/nested/deep.txt"
+              printf 'unicode name\n' > "$H/ftp/$(printf 'caf\xc3\xa9-\xe6\xb5\x8b\xe8\xaf\x95.txt')"
+              printf 'caf\xc3\xa9 \xe2\x9c\x93 \xe6\xb5\x8b\xe8\xaf\x95\n' > "$H/ftp/utf8-content.txt"
+              printf 'line1\r\nline2\r\n' > "$H/ftp/crlf.txt"
+              head -c 5242880 /dev/urandom | base64 -w 76 > "$H/ftp/large-5mb.txt"
+              head -c 4096 /dev/urandom > "$H/ftp/binary.bin"
+              printf 'no read\n' > "$H/ftp/no-read.txt"; chmod 000 "$H/ftp/no-read.txt"
+              mkdir -p "$H/ftp/read-only-dir"; printf 'ro\n' > "$H/ftp/read-only-dir/ro.txt"
+              # Mail data
+              rm -rf "$H/Maildir"
+              for M in "" ".Archive" ".Drafts"; do mkdir -p "$H/Maildir/$M/cur" "$H/Maildir/$M/new" "$H/Maildir/$M/tmp"; done
+              printf 'Archive\nDrafts\n' > "$H/Maildir/subscriptions"
+              N="$H/Maildir/new"; D="$(date -R)"; HOSTN=$(hostname)
+              printf 'From: Alice Lab <alice@vmw.lab>\nTo: %s@vmw.lab\nSubject: Net test 1 - plain\nDate: %s\nMessage-ID: <m1@nettest>\n\nFirst line\n.\n..double dot\nFrom the start of a line\nLast line\n' "$U" "$D" > "$N/1000000001.M1P1.$HOSTN"
+              printf 'From: Bob <bob@vmw.lab>\nTo: %s@vmw.lab\nDate: %s\nMessage-ID: <m2@nettest>\n\nThis message has no Subject header.\n' "$U" "$D" > "$N/1000000002.M2P1.$HOSTN"
+              SUBJ=$(printf 'Pr\xc3\xbcfung \xe2\x9c\x93 \xe6\xb5\x8b\xe8\xaf\x95' | base64 -w0)
+              printf 'From: =?UTF-8?B?%s?= <utf8@vmw.lab>\nTo: %s@vmw.lab\nSubject: =?UTF-8?B?%s?=\nDate: %s\nMessage-ID: <m3@nettest>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n\nUTF-8 body: caf\xc3\xa9 \xe2\x9c\x93 \xe6\xb5\x8b\xe8\xaf\x95\n' "$SUBJ" "$U" "$SUBJ" "$D" > "$N/1000000003.M3P1.$HOSTN"
+              ATT=$(printf 'attachment payload\n' | base64 -w0)
+              printf 'From: Carol <carol@vmw.lab>\nTo: %s@vmw.lab, second@vmw.lab\nCc: cc@vmw.lab\nSubject: Net test 4 - multipart\nDate: %s\nMessage-ID: <m4@nettest>\nX-Custom-Header: custom-value-42\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="BOUNDARY42"\n\n--BOUNDARY42\nContent-Type: text/plain; charset=us-ascii\n\nText part of multipart.\n--BOUNDARY42\nContent-Type: text/plain; name="att.txt"\nContent-Disposition: attachment; filename="att.txt"\nContent-Transfer-Encoding: base64\n\n%s\n--BOUNDARY42--\n' "$U" "$D" "$ATT" > "$N/1000000004.M4P1.$HOSTN"
+              { printf 'From: Big <big@vmw.lab>\nTo: %s@vmw.lab\nSubject: Net test 5 - large 2MB\nDate: %s\nMessage-ID: <m5@nettest>\n\n' "$U" "$D"; head -c 1500000 /dev/urandom | base64 -w 76; } > "$N/1000000005.M5P1.$HOSTN"
+              printf 'From: Archive <arch@vmw.lab>\nTo: %s@vmw.lab\nSubject: Archived message\nDate: %s\nMessage-ID: <a1@nettest>\n\nIn the Archive folder.\n' "$U" "$D" > "$H/Maildir/.Archive/new/1000000011.M1P1.$HOSTN"
+              chown -R "$U:$U" "$H/ftp" "$H/Maildir"
+              chmod 000 "$H/ftp/no-read.txt"
+              chmod 555 "$H/ftp/read-only-dir"
+              doveadm force-resync -u "$U" '*' >/dev/null 2>&1 || true
+              echo "reseeded ftp + mail for $U"
+          - path: /usr/local/sbin/install-nettest.sh
+            permissions: '0700'
+            content: |
+              #!/bin/bash
+              # Installs vsftpd, Dovecot, telnetd and stunnel, seeds test data, self-tests the ports.
+              set -eo pipefail
+              exec >> /var/log/nettest-install.log 2>&1
+              trap '/usr/local/sbin/nettest-status.sh "FAILED at line $LINENO - see /var/log/nettest-install.log"' ERR
+              ENVF=/root/nettest-install.env
+              getv() { grep "^$1=" "$ENVF" | head -n1 | cut -d= -f2-; }
+              IP=$(getv NET_IP); U=$(getv TEST_USER); P=$(getv TEST_PASS)
+              case "$P" in "((secret:"*) /usr/local/sbin/nettest-status.sh "FAILED test password reached the guest encrypted"; exit 1;; esac
+              export DEBIAN_FRONTEND=noninteractive
+              /usr/local/sbin/nettest-status.sh "4/8 installing packages"
+              for i in $(seq 1 10); do timeout 300 apt-get update && break; echo "apt-get update retry $i"; sleep 15; done
+              apt-get install -y ssl-cert vsftpd dovecot-imapd dovecot-pop3d openbsd-inetd inetutils-telnetd stunnel4 netcat-openbsd
+              make-ssl-cert generate-default-snakeoil --force-overwrite
+              /usr/local/sbin/add-login-user.sh "$U" "$P"
+              echo "$U" > /etc/nettest-user
+              mkdir -p /srv/ftp/pub
+              printf 'anonymous read-only file\n' > /srv/ftp/pub/readme.txt
+              chown -R root:root /srv/ftp; chmod 555 /srv/ftp
+              /usr/local/sbin/nettest-status.sh "5/8 configuring vsftpd"
+              cp /etc/vsftpd.conf /etc/vsftpd.conf.orig
+              cp /etc/vsftpd.conf.nettest /etc/vsftpd.conf
+              echo "pasv_address=$IP" >> /etc/vsftpd.conf
+              echo "pasv_address=$IP" >> /etc/vsftpd-implicit.conf
+              systemctl restart vsftpd
+              systemctl daemon-reload
+              systemctl enable --now vsftpd-implicit
+              /usr/local/sbin/nettest-status.sh "6/8 configuring dovecot"
+              printf '%s:{PLAIN}%s\n' "$U" "$P" > /etc/dovecot/nettest.passwd
+              chown root:dovecot /etc/dovecot/nettest.passwd; chmod 640 /etc/dovecot/nettest.passwd
+              systemctl restart dovecot
+              /usr/local/sbin/nettest-status.sh "7/8 configuring telnet"
+              grep -q '^telnet' /etc/inetd.conf || echo 'telnet stream tcp nowait root /usr/sbin/telnetd telnetd' >> /etc/inetd.conf
+              systemctl enable openbsd-inetd; systemctl restart openbsd-inetd
+              sed -i 's/^ENABLED=0/ENABLED=1/' /etc/default/stunnel4 2>/dev/null || true
+              systemctl enable stunnel4 2>/dev/null || true
+              systemctl restart stunnel4
+              /usr/local/sbin/nettest-status.sh "8/8 seeding test data"
+              /usr/local/sbin/nettest-reseed
+              ln -sf /usr/local/sbin/nettest-reseed /usr/local/bin/nettest-reseed
+              rm -f "$ENVF"
+              OPEN=""
+              for PORT in 21 23 110 143 990 992 993 995; do
+                if nc -z -w 3 127.0.0.1 $PORT; then OPEN="$OPEN $PORT"; else OPEN="$OPEN !$PORT"; fi
+              done
+              /usr/local/sbin/nettest-status.sh "DONE nettest ready on $IP - ports:$OPEN"
+        runcmd:
+          - [ /usr/local/sbin/add-login-user.sh, "${input.osUsername}", "${input.osPassword}", "sudo" ]
+          - [ sh, -c, "systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || true" ]
+          - [ /usr/local/sbin/set-static-ip.sh ]
+          - [ /usr/local/sbin/set-ntp.sh ]
+          - [ /usr/local/sbin/install-nettest.sh ]
+          - [ sh, -c, "echo \"cloud-init done $(date)\" > /var/log/cloudinit-done.log" ]
