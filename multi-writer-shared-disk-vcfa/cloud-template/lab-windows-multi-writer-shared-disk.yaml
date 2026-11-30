@@ -1,0 +1,79 @@
+formatVersion: 1
+# LAB - Windows - Multi-Writer Shared Disk
+# Two Windows VMs that share one multi-writer disk.
+#   - shared-disk: eager zeroed thick, SCSI 1:0, attached to node-a by VCF Automation
+#   - node-b carries labSharedDiskRole=secondary and labSharedDiskPeer=<node-a VM name>;
+#     Compute Post Provision EBS "LAB - EBS - CompProv Post - Attach Multi-Writer Disk"
+#     shuts both VMs down, sets the disk to multi-writer (independent persistent),
+#     attaches it to node-b on SCSI 1:0, adds a VM-VM anti-affinity rule and powers both on.
+# Lab test only: NTFS is not cluster-aware - keep the disk online on one node at a time.
+inputs:
+  vmName:
+    type: string
+    title: VM name prefix
+    description: Node A gets -a, node B gets -b (e.g. mwd01 -> mwd01-a, mwd01-b). Lowercase letters, digits and hyphens, up to 12 chars.
+    pattern: '^[a-z][a-z0-9-]{0,11}$'
+    default: mwd01
+  imageRef:
+    type: string
+    title: vSphere template
+    default: windows2022_template
+  cpuCount:
+    type: integer
+    title: vCPUs
+    minimum: 1
+    maximum: 16
+    default: 2
+  memoryMb:
+    type: integer
+    title: Memory (MB)
+    minimum: 2048
+    maximum: 65536
+    default: 4096
+  sharedDiskGb:
+    type: integer
+    title: Shared disk size (GB)
+    minimum: 1
+    maximum: 500
+    default: 10
+resources:
+  shared-disk:
+    type: Cloud.vSphere.Disk
+    properties:
+      capacityGb: ${input.sharedDiskGb}
+      provisioningType: eagerZeroedThick
+      SCSIController: SCSI_Controller_1
+      unitNumber: 0
+  node-a:
+    type: Cloud.vSphere.Machine
+    properties:
+      name: ${input.vmName + "-a"}
+      imageRef: ${input.imageRef}
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: ${input.memoryMb}
+      customizationSpec: windows
+      labSharedDiskRole: primary
+      attachedDisks:
+        - source: ${resource.shared-disk.id}
+      networks:
+        - network: ${resource.mgmt-net.id}
+  node-b:
+    type: Cloud.vSphere.Machine
+    properties:
+      name: ${input.vmName + "-b"}
+      imageRef: ${input.imageRef}
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: ${input.memoryMb}
+      customizationSpec: windows
+      labSharedDiskRole: secondary
+      # Read by the EBS workflow; also makes node-b wait for node-a
+      labSharedDiskPeer: ${resource.node-a.resourceName}
+      labSharedDiskUnit: 0
+      networks:
+        - network: ${resource.mgmt-net.id}
+  mgmt-net:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: net:lab-vm-mgmt
