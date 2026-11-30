@@ -4,7 +4,7 @@ Test suites for the Orchestrator Net plug-in classes `FTPClient`, `IMAPClient`, 
 
 279 cases in total: the normal paths, edge cases (empty, huge, binary and Unicode data, missing files and mailboxes, bad arguments, double calls, closed sessions) and the SSL behaviour of every class. Each suite returns a JSON report with PASS, FAIL or INFO per case.
 
-Companion to the cloudblogger.co.in post *Testing the Orchestrator Net plug-in end to end: FTP, IMAP, POP3 and Telnet*.
+Companion to the cloudblogger.co.in post *The Net Plug-in in Orchestrator: FTP, IMAP, POP3 and Telnet Classes Explained with Use Cases*.
 
 ## What's inside
 
@@ -13,7 +13,8 @@ Companion to the cloudblogger.co.in post *Testing the Orchestrator Net plug-in e
 | `package/com.sandbox.net.tests_v1.1.0_20261130.package` | vRO package: the four test actions and the runner workflow |
 | `cloud-template/lab-net-test-server.yaml` | Cloud template `LAB - Net Test Server - Ubuntu`: the test server |
 | `actions/*.js` | Scripts of the four test actions, as in the package |
-| `snippets/*.js` | The five tested snippets from the blog post |
+| `snippets/*.js` | The five use-case snippets from the blog post (see below) |
+| `snippets/workarounds/*.js` | Smaller tested snippets that work around specific plug-in issues |
 | `screenshots/` | A full run of the runner workflow: log and summary output |
 
 Orchestrator objects in the package:
@@ -58,6 +59,41 @@ The config element is not in the package because it holds passwords. Create it y
 ![Summary output](screenshots/02-summary-output.png)
 
 To get the seeded data back after your own experiments, SSH to the server and run `sudo nettest-reseed`.
+
+## Use-case snippets
+
+Plain ES5 scripts for a scriptable task or action. Each one takes `host`, `username` and `password` (SecureString) as inputs.
+
+| File | Class | What it does |
+| --- | --- | --- |
+| `snippets/ftp-drop-folder.js` | `FTPClient` | Reads `vm-requests.csv` from an FTP folder, writes a report back and renames the input to `.done` |
+| `snippets/imap-approvals.js` | `IMAPClient` | Finds unread `APPROVE REQ-…` / `REJECT REQ-…` replies, reads the decision and moves them to `Archive` |
+| `snippets/pop3-alert-poller.js` | `POP3Client`, `POP3Message` | Handles mails whose subject starts with `ALERT` and deletes them (committed on `logout()`) |
+| `snippets/telnet-commands.js` | `TelnetClient` | Logs in over Telnet, sets a known prompt and runs a list of commands |
+| `snippets/telnet-port-check.js` | `TelnetClient` | Uses Telnet as a plain TCP client to check a port and read its banner |
+
+All five were run against the test server on 2026-11-30 after `sudo nettest-reseed`, exactly as published.
+
+## Results
+
+Full run on 2026-11-30, with the server certificate imported:
+
+| Class | Cases | Pass | Fail | Info |
+| --- | --- | --- | --- | --- |
+| FTPClient | 94 | 59 | 5 | 30 |
+| IMAPClient | 98 | 78 | 2 | 18 |
+| POP3Client + POP3Message | 47 | 34 | 2 | 11 |
+| TelnetClient | 40 | 28 | 0 | 12 |
+| **Total** | **279** | **199** | **9** | **71** |
+
+FAIL means the plug-in did something wrong; INFO records behaviour the documentation doesn't describe. The main findings:
+
+- **FTPClient**: `putString` appends to an existing file instead of replacing it. Uploads always run in ASCII mode, so LF becomes CRLF and binary files are corrupted (`getFile` downloads are binary-safe). File names are decoded as Latin-1. FTPS works only with implicit TLS (port 990), and you must send `PBSZ 0` and `PROT P` yourself or every transfer fails with 522.
+- **IMAPClient**: message text in `getReply()` is decoded as Latin-1, and RFC 2047 subjects are not decoded. `searchCharset` drops its charset argument. `append` can't upload a mail, and the third argument of `appendWithOptions` is sent unframed, so CR/LF in it runs as extra IMAP commands. Mailbox names must be modified UTF-7. No STARTTLS.
+- **POP3Client / POP3Message**: `deleteFromServer()` only marks the mail; it's removed on `logout()`, not on `disconnect()`. `body` is the whole raw message, fetched again on every read and decoded as Latin-1. `getHeader` is case-sensitive.
+- **TelnetClient**: a remote close isn't detected (`isConnected()` stays `true`). Terminal escape codes come through unchanged. `timeout` doesn't cap `waitForData`. UTF-8 is handled correctly.
+- **SSL, all classes**: `enableSSL(true)` must be called before `connect()` (afterwards it's silently ignored), it means implicit TLS only, and only Orchestrator's own trust store is used, so even public CAs fail with `certificate_unknown` until the certificate is imported.
+- **Orchestrator 9.1.1**: scripts can still write to `/var/run/vco`.
 
 ## Tested on
 
