@@ -56,5 +56,5 @@ VCF Automation 9.1.1 (VM Apps organization) with its embedded VCF Operations Orc
 - VMs that share a multi-writer disk cannot power on on the same ESXi host; the workflow adds a mandatory anti-affinity rule named `LAB-MultiWriter-<nodeA>-<nodeB>`.
 - In Orchestrator 9.1.1, `instanceof VcVirtualSCSIController` is false for real controllers; the workflow finds controllers by their `sharedBus` property.
 - Before deleting a deployment: both VMs reference the same VMDK. Destroying node B deletes the shared disk too, which can make node A's delete fail, and the DRS rule stays behind. Detach the disk from node B first and remove the rule.
-- The workflow also has a Linux path (`labSharedDiskOs: linux`) used by a GFS2 template where both nodes write; that template is not part of this folder.
+- The workflow also has a Linux path (`labSharedDiskOs: linux`) for a GFS2 template where both nodes write: see [gfs2-multi-writer-disk-vcfa](../gfs2-multi-writer-disk-vcfa) (workflow 1.3.0 there; the Windows path is the same).
 - Disclaimer: provided as is, without warranty. Test in a lab before using in production.

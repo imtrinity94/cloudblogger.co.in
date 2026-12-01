@@ -1,0 +1,673 @@
+# LAB - Ubuntu - Multi-Writer GFS2 Disk
+# Two Ubuntu 24.04 nodes sharing one eager-zeroed thick VMDK in multi-writer mode, with GFS2 on top
+# (corosync 2-node quorum + dlm, no pacemaker/fencing: lab only) so both nodes read and write at the same time.
+# IP addresses come from the network's IPAM (assignment: static); cloud-init applies them on first boot with netplan.
+# aptMirror (optional) points apt at another Ubuntu mirror when archive.ubuntu.com is slow or unreachable from your network.
+# The shared disk is created on node A. The Compute Post Provision subscription runs
+# "LAB - EBS - CompProv Post - Attach Multi-Writer Disk" for node B (labSharedDiskRole secondary, labSharedDiskOs linux):
+# it waits for cloud-init on both nodes, checks the IPs are not used by another VM, shuts both down, sets multi-writer,
+# attaches the VMDK to node B, writes the cluster members to guestinfo.lab.gfs2.nodes, adds a mandatory
+# anti-affinity rule and powers both on. lab-gfs2.service then writes corosync.conf, formats (node A, once) and mounts.
+# Progress: VM advanced setting guestinfo.lab.gfs2.status, guest log /var/log/lab-gfs2.log.
+formatVersion: 2
+outputs:
+  __deploymentOverview:
+    value: |
+      ### GFS2 multi-writer cluster ${input.vmName}
+
+      <table>
+        <tr><td><b>Node A</b></td><td>${resource.node-a.resourceName} / ${input.vmName}-a / ${resource.node-a.address}</td></tr>
+        <tr><td><b>Node B</b></td><td>${resource.node-b.resourceName} / ${input.vmName}-b / ${resource.node-b.address}</td></tr>
+        <tr><td><b>Shared disk</b></td><td>${input.sharedDiskGb} GB, multi-writer, GFS2 ${input.vmName}:shared at ${input.mountPoint}</td></tr>
+        <tr><td><b>OS login</b></td><td><code>ssh ${input.osUsername}@${resource.node-a.address}</code> / <code>ssh ${input.osUsername}@${resource.node-b.address}</code></td></tr>
+      </table>
+
+      The shared disk is attached and mounted a few minutes after the deployment completes.
+      Progress: <code>guestinfo.lab.gfs2.status</code> or <code>/var/log/lab-gfs2.log</code>. Check with <code>df -h ${input.mountPoint}</code> and <code>sudo corosync-quorumtool -s</code>.
+inputs:
+  vmName:
+    type: string
+    title: Cluster / VM name prefix
+    description: Nodes become <prefix>-a and <prefix>-b; also the corosync cluster name. Lowercase, max 12 characters.
+    pattern: ^[a-z][a-z0-9-]{0,11}$
+    default: gfs01
+  image:
+    type: string
+    title: Image
+    default: Ubuntu 24
+    description: VCFA image mapping (Ubuntu 24.04 with cloud-init and open-vm-tools).
+  cpuCount:
+    type: integer
+    title: vCPUs
+    minimum: 1
+    maximum: 8
+    default: 2
+  memoryMb:
+    type: integer
+    title: Memory (MB)
+    minimum: 2048
+    maximum: 32768
+    default: 4096
+  sharedDiskGb:
+    type: integer
+    title: Shared disk (GB)
+    minimum: 2
+    maximum: 500
+    default: 10
+  mountPoint:
+    type: string
+    title: Mount point
+    default: /shared
+    pattern: ^/[a-z0-9/_-]+$
+  dnsDomain:
+    type: string
+    title: DNS domain
+    default: vmw.lab
+  ntpServers:
+    type: string
+    title: NTP servers
+    description: Comma separated.
+    default: 10.20.44.11,10.20.44.12
+  aptMirror:
+    type: string
+    title: Ubuntu apt mirror (optional)
+    description: Leave empty to use the image's mirrors. Example http://mirrors.edge.kernel.org/ubuntu
+    default: ''
+    pattern: ^(|https?://[A-Za-z0-9./_-]+)$
+  osUsername:
+    type: string
+    title: OS login user
+    pattern: ^[a-z_][a-z0-9_-]{1,30}$
+    default: gfsadmin
+  osPassword:
+    type: string
+    title: OS login password
+    encrypted: true
+    minLength: 8
+resources:
+  mgmt-net:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+      - tag: net:lab-vm-mgmt
+  shared-disk:
+    type: Cloud.vSphere.Disk
+    properties:
+      capacityGb: ${input.sharedDiskGb}
+      provisioningType: eagerZeroedThick
+      SCSIController: SCSI_Controller_1
+      unitNumber: 0
+  node-a:
+    type: Cloud.vSphere.Machine
+    properties:
+      name: ${input.vmName + "-a"}
+      image: ${input.image}
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: ${input.memoryMb}
+      networks:
+      - network: ${resource.mgmt-net.id}
+        assignment: static
+      labSharedDiskRole: primary
+      cloudConfig: |
+        #cloud-config
+        preserve_hostname: false
+        hostname: ${input.vmName}-a
+        fqdn: ${input.vmName}-a.${input.dnsDomain}
+        manage_etc_hosts: true
+        ssh_pwauth: true
+        write_files:
+          - path: /etc/ssh/sshd_config.d/01-password-auth.conf
+            permissions: '0644'
+            content: |
+              PasswordAuthentication yes
+              KbdInteractiveAuthentication yes
+          - path: /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+            content: |
+              network: {config: disabled}
+          - path: /root/lab-gfs2.env
+            permissions: '0600'
+            content: |
+              NODE_ROLE=primary
+              NET_IP=${self.networks[0].address}
+              NET_MASK=${self.networks[0].netmask}
+              NET_GW=${self.networks[0].gateway}
+              NET_DNS=${join(self.networks[0].dns, ',')}
+              NET_DOMAIN=${input.dnsDomain}
+              NTP_SERVERS=${input.ntpServers}
+              APT_MIRROR=${input.aptMirror}
+              CLUSTER_NAME=${input.vmName}
+              FS_NAME=shared
+              MOUNT_POINT=${input.mountPoint}
+          - path: /usr/local/sbin/gfs2-status.sh
+            permissions: '0755'
+            content: |
+              #!/bin/bash
+              # Usage: gfs2-status.sh "<text>" - logs a step and publishes it to guestinfo.lab.gfs2.status
+              echo "$(date '+%F %T') $1" >> /var/log/lab-gfs2.log
+              vmware-rpctool "info-set guestinfo.lab.gfs2.status $1" >/dev/null 2>&1 || true
+          - path: /usr/local/sbin/add-login-user.sh
+            permissions: '0700'
+            content: |
+              #!/bin/bash
+              # Usage: add-login-user.sh "<username>" "<password>"
+              U="$1"; P="$2"
+              if [ -z "$U" ]; then exit 0; fi
+              id "$U" >/dev/null 2>&1 || useradd -m -s /bin/bash "$U"
+              usermod -aG sudo "$U"
+              if [ -n "$P" ]; then echo "$U:$P" | chpasswd; passwd -u "$U" >/dev/null 2>&1; fi
+              /usr/local/sbin/gfs2-status.sh "1/4 login user $U ready"
+          - path: /usr/local/sbin/set-static-ip.sh
+            permissions: '0700'
+            content: |
+              #!/bin/bash
+              # Applies the IP address that VCF Automation allocated from IPAM to the first NIC through netplan.
+              ENVF=/root/lab-gfs2.env
+              getv() { grep "^$1=" "$ENVF" | head -n1 | cut -d= -f2-; }
+              IP=$(getv NET_IP); MASK=$(getv NET_MASK); GW=$(getv NET_GW)
+              DNS=$(getv NET_DNS | tr -d ' ' | sed 's/,/, /g'); DOM=$(getv NET_DOMAIN)
+              PFX=0
+              for O in $(echo "$MASK" | tr '.' ' '); do
+                case "$O" in
+                  255) PFX=$((PFX+8));; 254) PFX=$((PFX+7));; 252) PFX=$((PFX+6));; 248) PFX=$((PFX+5));;
+                  240) PFX=$((PFX+4));; 224) PFX=$((PFX+3));; 192) PFX=$((PFX+2));; 128) PFX=$((PFX+1));;
+                esac
+              done
+              NIC=$(ls /sys/class/net | grep -v '^lo$' | head -n1)
+              mkdir -p /etc/netplan/backup
+              for F in /etc/netplan/*.yaml; do [ -e "$F" ] && mv "$F" /etc/netplan/backup/; done
+              cat > /etc/netplan/60-static.yaml <<EOF
+              network:
+                version: 2
+                ethernets:
+                  $NIC:
+                    dhcp4: false
+                    dhcp6: false
+                    addresses: [$IP/$PFX]
+                    routes:
+                      - to: default
+                        via: $GW
+                    nameservers:
+                      addresses: [$DNS]
+                      search: [$DOM]
+              EOF
+              chmod 600 /etc/netplan/60-static.yaml
+              netplan apply
+              for i in $(seq 1 24); do
+                if timeout 5 getent hosts archive.ubuntu.com >/dev/null; then
+                  /usr/local/sbin/gfs2-status.sh "2/4 network ready $NIC $IP/$PFX"
+                  exit 0
+                fi
+                sleep 5
+              done
+              /usr/local/sbin/gfs2-status.sh "2/4 WARNING $IP/$PFX set but DNS not resolving archive.ubuntu.com"
+          - path: /usr/local/sbin/set-ntp.sh
+            permissions: '0755'
+            content: |
+              #!/bin/bash
+              NTP_LIST=$(grep '^NTP_SERVERS=' /root/lab-gfs2.env | cut -d= -f2- | tr ',;' '  ' | xargs)
+              if [ -z "$NTP_LIST" ]; then exit 0; fi
+              mkdir -p /etc/systemd/timesyncd.conf.d
+              printf "[Time]\nNTP=%s\n" "$NTP_LIST" > /etc/systemd/timesyncd.conf.d/custom-ntp.conf
+              timedatectl set-ntp true
+              systemctl restart systemd-timesyncd
+          - path: /usr/local/sbin/install-gfs2.sh
+            permissions: '0700'
+            content: |
+              #!/bin/bash
+              # First boot: installs corosync, dlm, gfs2-utils and the gfs2 module for the running kernel.
+              # The shared disk and the peer address are not known yet; lab-gfs2.service writes corosync.conf,
+              # formats and mounts on the next boot, after the Orchestrator workflow has shared the disk.
+              ST=/usr/local/sbin/gfs2-status.sh
+              export DEBIAN_FRONTEND=noninteractive
+              exec >> /var/log/lab-gfs2.log 2>&1
+              APT="-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o DPkg::Lock::Timeout=600"
+              # Optional: use another Ubuntu mirror for both the archive and the security pockets
+              MIRROR=$(grep '^APT_MIRROR=' /root/lab-gfs2.env | cut -d= -f2- | sed 's#/*$##')
+              if [ -n "$MIRROR" ]; then
+                for F in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
+                  [ -f "$F" ] && sed -i -E "s#https?://([a-z]+\.)?(archive|security)\.ubuntu\.com/ubuntu/?#$MIRROR/#g" "$F"
+                done
+                $ST "3/4 apt mirror set to $MIRROR"
+              fi
+              # Keep the running kernel: unattended-upgrades must not install a kernel that has no gfs2 module yet
+              apt-mark hold linux-generic linux-image-generic linux-headers-generic linux-virtual linux-image-virtual linux-headers-virtual >/dev/null 2>&1 || true
+              OK=0
+              for TRY in 1 2 3; do
+                $ST "3/4 installing corosync dlm gfs2-utils (attempt $TRY)"
+                apt-get $APT update -y
+                if apt-get $APT install -y --no-install-recommends corosync dlm-controld gfs2-utils "linux-modules-extra-$(uname -r)"; then OK=1; break; fi
+                sleep 30
+              done
+              if [ "$OK" != "1" ]; then $ST "3/4 FAILED apt install after 3 attempts, see /var/log/lab-gfs2.log"; exit 1; fi
+              modprobe gfs2 || { $ST "3/4 FAILED gfs2 kernel module not available"; exit 1; }
+              echo gfs2 > /etc/modules-load.d/gfs2.conf
+              # Lab only: no pacemaker / STONITH, so DLM fencing is turned off
+              mkdir -p /etc/dlm
+              printf 'enable_fencing=0\n' > /etc/dlm/dlm.conf
+              systemctl disable --now corosync dlm 2>/dev/null || true
+              systemctl enable lab-gfs2 || $ST "3/4 WARNING could not enable lab-gfs2"
+              $ST "4/4 prepared $(hostname) $(grep '^NET_IP=' /root/lab-gfs2.env | cut -d= -f2), waiting for the shared disk"
+          - path: /usr/local/sbin/lab-gfs2-mount.sh
+            permissions: '0700'
+            content: |
+              #!/bin/bash
+              # Every boot: reads the cluster members that the Orchestrator workflow put in guestinfo.lab.gfs2.nodes,
+              # writes corosync.conf, finds the shared disk, waits for quorum, node A formats it once
+              # (GFS2, lock_dlm, 2 journals), both nodes mount it at the mount point and write a heartbeat file.
+              ENVF=/root/lab-gfs2.env
+              ST=/usr/local/sbin/gfs2-status.sh
+              getv() { grep "^$1=" "$ENVF" | head -n1 | cut -d= -f2-; }
+              ROLE=$(getv NODE_ROLE); CLUSTER=$(getv CLUSTER_NAME); FSNAME=$(getv FS_NAME); MNT=$(getv MOUNT_POINT); DOM=$(getv NET_DOMAIN)
+              exec >> /var/log/lab-gfs2.log 2>&1
+              ROOTDISK=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" | head -n1)
+              DEV=""
+              # Only SCSI / virtio / NVMe disks: lsblk also reports the template's floppy (/dev/fd0) as type disk
+              for D in $(lsblk -dnpo NAME,TYPE | awk '$2=="disk"{print $1}'); do
+                case "$D" in /dev/sd*|/dev/vd*|/dev/nvme*) ;; *) continue ;; esac
+                [ "$(basename "$D")" = "$ROOTDISK" ] && continue
+                DEV=$D; break
+              done
+              if [ -z "$DEV" ]; then
+                $ST "prepared, no shared disk attached yet"
+                exit 0
+              fi
+              NODES=$(vmware-rpctool "info-get guestinfo.lab.gfs2.nodes" 2>/dev/null)
+              set -- $NODES
+              if [ $# -ne 4 ]; then
+                $ST "FAILED guestinfo.lab.gfs2.nodes is empty or invalid [$NODES]"
+                exit 1
+              fi
+              NAME_A=$1; IP_A=$2; NAME_B=$3; IP_B=$4
+              grep -q " $NAME_A$" /etc/hosts || echo "$IP_A $NAME_A.$DOM $NAME_A" >> /etc/hosts
+              grep -q " $NAME_B$" /etc/hosts || echo "$IP_B $NAME_B.$DOM $NAME_B" >> /etc/hosts
+              cat > /etc/corosync/corosync.conf <<EOF
+              totem {
+                version: 2
+                cluster_name: $CLUSTER
+                transport: knet
+                crypto_cipher: none
+                crypto_hash: none
+              }
+              nodelist {
+                node {
+                  name: $NAME_A
+                  nodeid: 1
+                  ring0_addr: $IP_A
+                }
+                node {
+                  name: $NAME_B
+                  nodeid: 2
+                  ring0_addr: $IP_B
+                }
+              }
+              quorum {
+                provider: corosync_votequorum
+                two_node: 1
+              }
+              logging {
+                to_logfile: yes
+                logfile: /var/log/corosync/corosync.log
+                to_syslog: yes
+                timestamp: on
+              }
+              EOF
+              if ! modprobe gfs2; then
+                $ST "boot: gfs2 module missing for kernel $(uname -r), installing linux-modules-extra"
+                DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y "linux-modules-extra-$(uname -r)"
+                modprobe gfs2 || { $ST "FAILED gfs2 kernel module not available for $(uname -r)"; exit 1; }
+              fi
+              $ST "boot: shared disk $DEV found, cluster $NAME_A $IP_A / $NAME_B $IP_B, waiting for quorum"
+              systemctl start corosync dlm
+              for i in $(seq 1 120); do
+                corosync-quorumtool -s >/dev/null 2>&1 && break
+                sleep 5
+              done
+              if ! corosync-quorumtool -s >/dev/null 2>&1; then
+                $ST "FAILED no quorum after 10 min, is the peer node up?"
+                exit 1
+              fi
+              sleep 5
+              TYPE=$(blkid -p -o value -s TYPE "$DEV" 2>/dev/null)
+              if [ "$TYPE" != "gfs2" ]; then
+                if [ "$ROLE" = "primary" ]; then
+                  if [ -n "$TYPE" ]; then
+                    $ST "FAILED $DEV already holds $TYPE, refusing to format"
+                    exit 1
+                  fi
+                  $ST "formatting $DEV as GFS2 $CLUSTER:$FSNAME"
+                  mkfs.gfs2 -O -p lock_dlm -t "$CLUSTER:$FSNAME" -j 2 "$DEV" || { $ST "FAILED mkfs.gfs2"; exit 1; }
+                else
+                  for i in $(seq 1 60); do
+                    TYPE=$(blkid -p -o value -s TYPE "$DEV" 2>/dev/null)
+                    [ "$TYPE" = "gfs2" ] && break
+                    $ST "waiting for node A to format $DEV"
+                    sleep 10
+                  done
+                  if [ "$TYPE" != "gfs2" ]; then
+                    $ST "FAILED $DEV not formatted by node A after 10 min"
+                    exit 1
+                  fi
+                fi
+              fi
+              mkdir -p "$MNT"
+              if ! mountpoint -q "$MNT"; then
+                mount -t gfs2 -o noatime "$DEV" "$MNT" || { $ST "FAILED mount $DEV on $MNT"; exit 1; }
+              fi
+              chmod 1777 "$MNT"
+              echo "$(hostname) mounted $MNT at $(date '+%F %T')" > "$MNT/heartbeat-$(hostname).txt"
+              MEMBERS=$(corosync-quorumtool -l 2>/dev/null | grep -c '^ *[0-9]')
+              $ST "ready GFS2 $CLUSTER:$FSNAME on $DEV mounted rw at $MNT, cluster members $MEMBERS, files: $(ls "$MNT" | tr '\n' ' ')"
+          - path: /etc/systemd/system/lab-gfs2.service
+            permissions: '0644'
+            content: |
+              [Unit]
+              Description=Lab GFS2 shared disk (corosync config from guestinfo, format once on node A, mount on both nodes)
+              After=network-online.target open-vm-tools.service
+              Wants=network-online.target
+
+              [Service]
+              Type=oneshot
+              RemainAfterExit=yes
+              TimeoutStartSec=30min
+              ExecStart=/usr/local/sbin/lab-gfs2-mount.sh
+              ExecStop=/bin/sh -c 'umount "$(grep ^MOUNT_POINT= /root/lab-gfs2.env | cut -d= -f2-)" 2>/dev/null; systemctl stop dlm corosync; true'
+
+              [Install]
+              WantedBy=multi-user.target
+        runcmd:
+          - [ /usr/local/sbin/add-login-user.sh, "${input.osUsername}", "${input.osPassword}" ]
+          - [ sh, -c, "systemctl restart ssh 2>/dev/null || true" ]
+          - [ /usr/local/sbin/set-static-ip.sh ]
+          - [ /usr/local/sbin/set-ntp.sh ]
+          - [ systemctl, daemon-reload ]
+          - [ /usr/local/sbin/install-gfs2.sh ]
+      attachedDisks:
+      - source: ${resource.shared-disk.id}
+  node-b:
+    type: Cloud.vSphere.Machine
+    properties:
+      name: ${input.vmName + "-b"}
+      image: ${input.image}
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: ${input.memoryMb}
+      networks:
+      - network: ${resource.mgmt-net.id}
+        assignment: static
+      labSharedDiskRole: secondary
+      cloudConfig: |
+        #cloud-config
+        preserve_hostname: false
+        hostname: ${input.vmName}-b
+        fqdn: ${input.vmName}-b.${input.dnsDomain}
+        manage_etc_hosts: true
+        ssh_pwauth: true
+        write_files:
+          - path: /etc/ssh/sshd_config.d/01-password-auth.conf
+            permissions: '0644'
+            content: |
+              PasswordAuthentication yes
+              KbdInteractiveAuthentication yes
+          - path: /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+            content: |
+              network: {config: disabled}
+          - path: /root/lab-gfs2.env
+            permissions: '0600'
+            content: |
+              NODE_ROLE=secondary
+              NET_IP=${self.networks[0].address}
+              NET_MASK=${self.networks[0].netmask}
+              NET_GW=${self.networks[0].gateway}
+              NET_DNS=${join(self.networks[0].dns, ',')}
+              NET_DOMAIN=${input.dnsDomain}
+              NTP_SERVERS=${input.ntpServers}
+              APT_MIRROR=${input.aptMirror}
+              CLUSTER_NAME=${input.vmName}
+              FS_NAME=shared
+              MOUNT_POINT=${input.mountPoint}
+          - path: /usr/local/sbin/gfs2-status.sh
+            permissions: '0755'
+            content: |
+              #!/bin/bash
+              # Usage: gfs2-status.sh "<text>" - logs a step and publishes it to guestinfo.lab.gfs2.status
+              echo "$(date '+%F %T') $1" >> /var/log/lab-gfs2.log
+              vmware-rpctool "info-set guestinfo.lab.gfs2.status $1" >/dev/null 2>&1 || true
+          - path: /usr/local/sbin/add-login-user.sh
+            permissions: '0700'
+            content: |
+              #!/bin/bash
+              # Usage: add-login-user.sh "<username>" "<password>"
+              U="$1"; P="$2"
+              if [ -z "$U" ]; then exit 0; fi
+              id "$U" >/dev/null 2>&1 || useradd -m -s /bin/bash "$U"
+              usermod -aG sudo "$U"
+              if [ -n "$P" ]; then echo "$U:$P" | chpasswd; passwd -u "$U" >/dev/null 2>&1; fi
+              /usr/local/sbin/gfs2-status.sh "1/4 login user $U ready"
+          - path: /usr/local/sbin/set-static-ip.sh
+            permissions: '0700'
+            content: |
+              #!/bin/bash
+              # Applies the IP address that VCF Automation allocated from IPAM to the first NIC through netplan.
+              ENVF=/root/lab-gfs2.env
+              getv() { grep "^$1=" "$ENVF" | head -n1 | cut -d= -f2-; }
+              IP=$(getv NET_IP); MASK=$(getv NET_MASK); GW=$(getv NET_GW)
+              DNS=$(getv NET_DNS | tr -d ' ' | sed 's/,/, /g'); DOM=$(getv NET_DOMAIN)
+              PFX=0
+              for O in $(echo "$MASK" | tr '.' ' '); do
+                case "$O" in
+                  255) PFX=$((PFX+8));; 254) PFX=$((PFX+7));; 252) PFX=$((PFX+6));; 248) PFX=$((PFX+5));;
+                  240) PFX=$((PFX+4));; 224) PFX=$((PFX+3));; 192) PFX=$((PFX+2));; 128) PFX=$((PFX+1));;
+                esac
+              done
+              NIC=$(ls /sys/class/net | grep -v '^lo$' | head -n1)
+              mkdir -p /etc/netplan/backup
+              for F in /etc/netplan/*.yaml; do [ -e "$F" ] && mv "$F" /etc/netplan/backup/; done
+              cat > /etc/netplan/60-static.yaml <<EOF
+              network:
+                version: 2
+                ethernets:
+                  $NIC:
+                    dhcp4: false
+                    dhcp6: false
+                    addresses: [$IP/$PFX]
+                    routes:
+                      - to: default
+                        via: $GW
+                    nameservers:
+                      addresses: [$DNS]
+                      search: [$DOM]
+              EOF
+              chmod 600 /etc/netplan/60-static.yaml
+              netplan apply
+              for i in $(seq 1 24); do
+                if timeout 5 getent hosts archive.ubuntu.com >/dev/null; then
+                  /usr/local/sbin/gfs2-status.sh "2/4 network ready $NIC $IP/$PFX"
+                  exit 0
+                fi
+                sleep 5
+              done
+              /usr/local/sbin/gfs2-status.sh "2/4 WARNING $IP/$PFX set but DNS not resolving archive.ubuntu.com"
+          - path: /usr/local/sbin/set-ntp.sh
+            permissions: '0755'
+            content: |
+              #!/bin/bash
+              NTP_LIST=$(grep '^NTP_SERVERS=' /root/lab-gfs2.env | cut -d= -f2- | tr ',;' '  ' | xargs)
+              if [ -z "$NTP_LIST" ]; then exit 0; fi
+              mkdir -p /etc/systemd/timesyncd.conf.d
+              printf "[Time]\nNTP=%s\n" "$NTP_LIST" > /etc/systemd/timesyncd.conf.d/custom-ntp.conf
+              timedatectl set-ntp true
+              systemctl restart systemd-timesyncd
+          - path: /usr/local/sbin/install-gfs2.sh
+            permissions: '0700'
+            content: |
+              #!/bin/bash
+              # First boot: installs corosync, dlm, gfs2-utils and the gfs2 module for the running kernel.
+              # The shared disk and the peer address are not known yet; lab-gfs2.service writes corosync.conf,
+              # formats and mounts on the next boot, after the Orchestrator workflow has shared the disk.
+              ST=/usr/local/sbin/gfs2-status.sh
+              export DEBIAN_FRONTEND=noninteractive
+              exec >> /var/log/lab-gfs2.log 2>&1
+              APT="-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o DPkg::Lock::Timeout=600"
+              # Optional: use another Ubuntu mirror for both the archive and the security pockets
+              MIRROR=$(grep '^APT_MIRROR=' /root/lab-gfs2.env | cut -d= -f2- | sed 's#/*$##')
+              if [ -n "$MIRROR" ]; then
+                for F in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
+                  [ -f "$F" ] && sed -i -E "s#https?://([a-z]+\.)?(archive|security)\.ubuntu\.com/ubuntu/?#$MIRROR/#g" "$F"
+                done
+                $ST "3/4 apt mirror set to $MIRROR"
+              fi
+              # Keep the running kernel: unattended-upgrades must not install a kernel that has no gfs2 module yet
+              apt-mark hold linux-generic linux-image-generic linux-headers-generic linux-virtual linux-image-virtual linux-headers-virtual >/dev/null 2>&1 || true
+              OK=0
+              for TRY in 1 2 3; do
+                $ST "3/4 installing corosync dlm gfs2-utils (attempt $TRY)"
+                apt-get $APT update -y
+                if apt-get $APT install -y --no-install-recommends corosync dlm-controld gfs2-utils "linux-modules-extra-$(uname -r)"; then OK=1; break; fi
+                sleep 30
+              done
+              if [ "$OK" != "1" ]; then $ST "3/4 FAILED apt install after 3 attempts, see /var/log/lab-gfs2.log"; exit 1; fi
+              modprobe gfs2 || { $ST "3/4 FAILED gfs2 kernel module not available"; exit 1; }
+              echo gfs2 > /etc/modules-load.d/gfs2.conf
+              # Lab only: no pacemaker / STONITH, so DLM fencing is turned off
+              mkdir -p /etc/dlm
+              printf 'enable_fencing=0\n' > /etc/dlm/dlm.conf
+              systemctl disable --now corosync dlm 2>/dev/null || true
+              systemctl enable lab-gfs2 || $ST "3/4 WARNING could not enable lab-gfs2"
+              $ST "4/4 prepared $(hostname) $(grep '^NET_IP=' /root/lab-gfs2.env | cut -d= -f2), waiting for the shared disk"
+          - path: /usr/local/sbin/lab-gfs2-mount.sh
+            permissions: '0700'
+            content: |
+              #!/bin/bash
+              # Every boot: reads the cluster members that the Orchestrator workflow put in guestinfo.lab.gfs2.nodes,
+              # writes corosync.conf, finds the shared disk, waits for quorum, node A formats it once
+              # (GFS2, lock_dlm, 2 journals), both nodes mount it at the mount point and write a heartbeat file.
+              ENVF=/root/lab-gfs2.env
+              ST=/usr/local/sbin/gfs2-status.sh
+              getv() { grep "^$1=" "$ENVF" | head -n1 | cut -d= -f2-; }
+              ROLE=$(getv NODE_ROLE); CLUSTER=$(getv CLUSTER_NAME); FSNAME=$(getv FS_NAME); MNT=$(getv MOUNT_POINT); DOM=$(getv NET_DOMAIN)
+              exec >> /var/log/lab-gfs2.log 2>&1
+              ROOTDISK=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" | head -n1)
+              DEV=""
+              # Only SCSI / virtio / NVMe disks: lsblk also reports the template's floppy (/dev/fd0) as type disk
+              for D in $(lsblk -dnpo NAME,TYPE | awk '$2=="disk"{print $1}'); do
+                case "$D" in /dev/sd*|/dev/vd*|/dev/nvme*) ;; *) continue ;; esac
+                [ "$(basename "$D")" = "$ROOTDISK" ] && continue
+                DEV=$D; break
+              done
+              if [ -z "$DEV" ]; then
+                $ST "prepared, no shared disk attached yet"
+                exit 0
+              fi
+              NODES=$(vmware-rpctool "info-get guestinfo.lab.gfs2.nodes" 2>/dev/null)
+              set -- $NODES
+              if [ $# -ne 4 ]; then
+                $ST "FAILED guestinfo.lab.gfs2.nodes is empty or invalid [$NODES]"
+                exit 1
+              fi
+              NAME_A=$1; IP_A=$2; NAME_B=$3; IP_B=$4
+              grep -q " $NAME_A$" /etc/hosts || echo "$IP_A $NAME_A.$DOM $NAME_A" >> /etc/hosts
+              grep -q " $NAME_B$" /etc/hosts || echo "$IP_B $NAME_B.$DOM $NAME_B" >> /etc/hosts
+              cat > /etc/corosync/corosync.conf <<EOF
+              totem {
+                version: 2
+                cluster_name: $CLUSTER
+                transport: knet
+                crypto_cipher: none
+                crypto_hash: none
+              }
+              nodelist {
+                node {
+                  name: $NAME_A
+                  nodeid: 1
+                  ring0_addr: $IP_A
+                }
+                node {
+                  name: $NAME_B
+                  nodeid: 2
+                  ring0_addr: $IP_B
+                }
+              }
+              quorum {
+                provider: corosync_votequorum
+                two_node: 1
+              }
+              logging {
+                to_logfile: yes
+                logfile: /var/log/corosync/corosync.log
+                to_syslog: yes
+                timestamp: on
+              }
+              EOF
+              if ! modprobe gfs2; then
+                $ST "boot: gfs2 module missing for kernel $(uname -r), installing linux-modules-extra"
+                DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y "linux-modules-extra-$(uname -r)"
+                modprobe gfs2 || { $ST "FAILED gfs2 kernel module not available for $(uname -r)"; exit 1; }
+              fi
+              $ST "boot: shared disk $DEV found, cluster $NAME_A $IP_A / $NAME_B $IP_B, waiting for quorum"
+              systemctl start corosync dlm
+              for i in $(seq 1 120); do
+                corosync-quorumtool -s >/dev/null 2>&1 && break
+                sleep 5
+              done
+              if ! corosync-quorumtool -s >/dev/null 2>&1; then
+                $ST "FAILED no quorum after 10 min, is the peer node up?"
+                exit 1
+              fi
+              sleep 5
+              TYPE=$(blkid -p -o value -s TYPE "$DEV" 2>/dev/null)
+              if [ "$TYPE" != "gfs2" ]; then
+                if [ "$ROLE" = "primary" ]; then
+                  if [ -n "$TYPE" ]; then
+                    $ST "FAILED $DEV already holds $TYPE, refusing to format"
+                    exit 1
+                  fi
+                  $ST "formatting $DEV as GFS2 $CLUSTER:$FSNAME"
+                  mkfs.gfs2 -O -p lock_dlm -t "$CLUSTER:$FSNAME" -j 2 "$DEV" || { $ST "FAILED mkfs.gfs2"; exit 1; }
+                else
+                  for i in $(seq 1 60); do
+                    TYPE=$(blkid -p -o value -s TYPE "$DEV" 2>/dev/null)
+                    [ "$TYPE" = "gfs2" ] && break
+                    $ST "waiting for node A to format $DEV"
+                    sleep 10
+                  done
+                  if [ "$TYPE" != "gfs2" ]; then
+                    $ST "FAILED $DEV not formatted by node A after 10 min"
+                    exit 1
+                  fi
+                fi
+              fi
+              mkdir -p "$MNT"
+              if ! mountpoint -q "$MNT"; then
+                mount -t gfs2 -o noatime "$DEV" "$MNT" || { $ST "FAILED mount $DEV on $MNT"; exit 1; }
+              fi
+              chmod 1777 "$MNT"
+              echo "$(hostname) mounted $MNT at $(date '+%F %T')" > "$MNT/heartbeat-$(hostname).txt"
+              MEMBERS=$(corosync-quorumtool -l 2>/dev/null | grep -c '^ *[0-9]')
+              $ST "ready GFS2 $CLUSTER:$FSNAME on $DEV mounted rw at $MNT, cluster members $MEMBERS, files: $(ls "$MNT" | tr '\n' ' ')"
+          - path: /etc/systemd/system/lab-gfs2.service
+            permissions: '0644'
+            content: |
+              [Unit]
+              Description=Lab GFS2 shared disk (corosync config from guestinfo, format once on node A, mount on both nodes)
+              After=network-online.target open-vm-tools.service
+              Wants=network-online.target
+
+              [Service]
+              Type=oneshot
+              RemainAfterExit=yes
+              TimeoutStartSec=30min
+              ExecStart=/usr/local/sbin/lab-gfs2-mount.sh
+              ExecStop=/bin/sh -c 'umount "$(grep ^MOUNT_POINT= /root/lab-gfs2.env | cut -d= -f2-)" 2>/dev/null; systemctl stop dlm corosync; true'
+
+              [Install]
+              WantedBy=multi-user.target
+        runcmd:
+          - [ /usr/local/sbin/add-login-user.sh, "${input.osUsername}", "${input.osPassword}" ]
+          - [ sh, -c, "systemctl restart ssh 2>/dev/null || true" ]
+          - [ /usr/local/sbin/set-static-ip.sh ]
+          - [ /usr/local/sbin/set-ntp.sh ]
+          - [ systemctl, daemon-reload ]
+          - [ /usr/local/sbin/install-gfs2.sh ]
+      labSharedDiskPeer: ${resource.node-a.resourceName}
+      labSharedDiskUnit: 0
+      labSharedDiskOs: linux
