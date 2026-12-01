@@ -18,6 +18,7 @@ Companion to the cloudblogger.co.in post [Multi-Writer GFS2 Disk for Two Ubuntu 
 | `cloud-template/lab-ubuntu-multi-writer-gfs2-disk.yaml` | Cloud template `LAB - Ubuntu - Multi-Writer GFS2 Disk` (2.1.0) with the full cloud-init for both nodes |
 | `workflow/attach-multi-writer-disk.js` | Script of the workflow `LAB - EBS - CompProv Post - Attach Multi-Writer Disk` (1.3.0) |
 | `package/in.co.cloudblogger.gfs2multiwriter_v1.3.0_20261201.package` | vRO package with the workflow |
+| `multi-writer-gfs2-disk-for-two-ubuntu-vms-with-vcf-automation-and-orchestrator.vcfapkg` | VCFA Ledger package: the cloud template, the subscription and the workflow it calls, for browsing in [VCFA Ledger](https://vcfa-ledger.vercel.app) (a reference, not an import format) |
 
 The workflow is the same one as in the Windows folder; 1.3.0 adds the Linux cluster-member handling and the duplicate IP check, the Windows path is unchanged. Importing this package over the Windows package (1.2.0) is fine.
 
