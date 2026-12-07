@@ -1,0 +1,40 @@
+formatVersion: 1
+# cloudConfigSettings.deploymentFailOnCloudConfigRuntimeError with a deliberately broken cloud-config.
+# Request it with failOnError true (the deployment fails) and false (it succeeds anyway) and compare.
+# Uses a static IP from the network profile's IP range or IPAM integration.
+inputs:
+  image:
+    type: string
+    title: Image mapping (with cloud-init)
+    default: Ubuntu 24
+  failOnError:
+    type: boolean
+    title: Fail the deployment on a cloud-config error
+    default: true
+  networkTag:
+    type: string
+    title: Network constraint tag
+    description: Capability tag of an existing vSphere network
+    default: env:dev
+resources:
+  vm:
+    type: Cloud.vSphere.Machine
+    properties:
+      image: ${input.image}
+      cpuCount: 1
+      totalMemoryMB: 2048
+      cloudConfigSettings:
+        deploymentFailOnCloudConfigRuntimeError: ${input.failOnError}
+      # Broken on purpose: no space after "runcmd:", so cloud-init cannot parse it.
+      cloudConfig: |
+        #cloud-config
+        runcmd:- mkdir -p /tmp/test-dir
+      networks:
+        - network: ${resource.net.id}
+          assignment: static
+  net:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: ${input.networkTag}

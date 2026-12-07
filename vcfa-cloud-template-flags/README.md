@@ -1,10 +1,10 @@
-# 13 lesser-known cloud template properties in VCF Automation, tested with and without
+# 16 lesser-known cloud template properties in VCF Automation, tested with and without
 
-![13 lesser-known cloud template properties in VCF Automation](cloudblogger-banner-14836-cloud-template-flags.png)
+![16 lesser-known cloud template properties in VCF Automation](cloudblogger-banner-14836-cloud-template-flags.png)
 
-Sample cloud templates for the cloudblogger.co.in post *13 lesser-known cloud template properties in VCF Automation, tested with and without*. Tested on VCF Automation 9.1.1 (VM Apps organization).
+Sample cloud templates for the cloudblogger.co.in post *16 lesser-known cloud template properties in VCF Automation, tested with and without*. Tested on VCF Automation 9.1.1 (VM Apps organization).
 
-Every template takes the image mapping and a network constraint tag as inputs, so it runs in any VM Apps organization without edits.
+Every template takes the image mapping (or an OVA URL) and a network constraint tag as inputs, so it runs in any VM Apps organization without edits.
 
 ## What's inside
 
@@ -14,6 +14,8 @@ Every template takes the image mapping and a network constraint tag as inputs, s
 | `cloud-templates/per-instance-sizing.yaml` | `allocatePerInstance` and `dependsOnPreviousInstances` with `count.index` sizing from an array input |
 | `cloud-templates/special-properties.yaml` | `createTimeout`, `awaitIp`, `awaitHostName`, `customizeGuestOs` and `snapshotLimit` |
 | `cloud-templates/linked-clone.yaml` | `cloneStrategy: LINKED` from a VM snapshot (`imageRef: vmName/snapshotName`) |
+| `cloud-templates/ova-ovf-properties.yaml` | An OVA deployed straight from a URL, with `ovfProperties` and `checkImageSSLCertificate` |
+| `cloud-templates/cloud-config-settings.yaml` | `cloudConfigSettings.deploymentFailOnCloudConfigRuntimeError` with a deliberately broken cloud-config (static IP) |
 
 ## Try the update flags
 

@@ -1,0 +1,45 @@
+formatVersion: 1
+# Deploy an OVA straight from a URL and set its OVF (vApp) properties from the template.
+# checkImageSSLCertificate decides whether the URL's TLS certificate must be trusted.
+inputs:
+  ovaUrl:
+    type: string
+    title: OVA URL
+    default: https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.ova
+  checkCert:
+    type: boolean
+    title: Check the URL's certificate
+    default: true
+  vmHostname:
+    type: string
+    title: Hostname (OVF property)
+    default: ova-test01
+  networkTag:
+    type: string
+    title: Network constraint tag
+    description: Capability tag of an existing vSphere network
+    default: env:dev
+resources:
+  vm:
+    type: Cloud.vSphere.Machine
+    properties:
+      imageRef: ${input.ovaUrl}
+      checkImageSSLCertificate: ${input.checkCert}
+      cpuCount: 1
+      totalMemoryMB: 2048
+      ovfProperties:
+        - key: hostname
+          value: ${input.vmHostname}
+        - key: instance-id
+          value: ${input.vmHostname}
+      # For networks without DHCP. Remove both if your VMs get an IP while provisioning.
+      awaitIp: false
+      awaitHostName: false
+      networks:
+        - network: ${resource.net.id}
+  net:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: ${input.networkTag}
