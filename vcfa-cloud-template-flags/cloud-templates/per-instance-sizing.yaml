@@ -1,0 +1,51 @@
+formatVersion: 1
+# One machine resource, one VM per row of the Sizes grid, each with its own size.
+inputs:
+  image:
+    type: string
+    title: Image mapping
+    default: Ubuntu 24
+  sizes:
+    type: array
+    title: Sizes
+    description: One row per VM
+    default:
+      - cpu: 1
+        memMb: 1024
+      - cpu: 2
+        memMb: 2048
+    items:
+      type: object
+      properties:
+        cpu:
+          type: integer
+          title: vCPUs
+        memMb:
+          type: integer
+          title: Memory (MB)
+  networkTag:
+    type: string
+    title: Network constraint tag
+    default: env:dev
+resources:
+  app:
+    type: Cloud.vSphere.Machine
+    # Without this, every VM is built with the size of row 0
+    allocatePerInstance: true
+    # Build the VMs one after another instead of in parallel
+    dependsOnPreviousInstances: true
+    properties:
+      count: ${length(input.sizes)}
+      image: ${input.image}
+      cpuCount: ${input.sizes[count.index].cpu}
+      totalMemoryMB: ${input.sizes[count.index].memMb}
+      awaitIp: false
+      awaitHostName: false
+      networks:
+        - network: ${resource.net.id}
+  net:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: ${input.networkTag}

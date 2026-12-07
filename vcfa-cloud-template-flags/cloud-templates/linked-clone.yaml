@@ -1,0 +1,29 @@
+formatVersion: 1
+# Linked clone from a snapshot of an existing VM. No image mapping needed.
+inputs:
+  sourceSnapshot:
+    type: string
+    title: Source VM / snapshot
+    description: vCenter VM name and snapshot name, for example golden-ubuntu/base
+  networkTag:
+    type: string
+    title: Network constraint tag
+    default: env:dev
+resources:
+  clone:
+    type: Cloud.vSphere.Machine
+    properties:
+      imageRef: ${input.sourceSnapshot}
+      cloneStrategy: LINKED
+      cpuCount: 1
+      totalMemoryMB: 2048
+      awaitIp: false
+      awaitHostName: false
+      networks:
+        - network: ${resource.net.id}
+  net:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: ${input.networkTag}

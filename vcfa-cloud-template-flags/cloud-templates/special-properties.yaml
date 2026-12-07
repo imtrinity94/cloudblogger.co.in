@@ -1,0 +1,35 @@
+formatVersion: 1
+# Special properties that are not shown in the resource schema.
+inputs:
+  image:
+    type: string
+    title: Image mapping
+    default: Ubuntu 24
+  networkTag:
+    type: string
+    title: Network constraint tag
+    default: env:dev
+resources:
+  vm:
+    type: Cloud.vSphere.Machine
+    # Fail the request if it is not created within 30 minutes (default 2h)
+    createTimeout: 30m
+    properties:
+      image: ${input.image}
+      cpuCount: 1
+      totalMemoryMB: 2048
+      # Finish as soon as the VM is powered on, without waiting for VMware Tools to report an IP and host name
+      awaitIp: false
+      awaitHostName: false
+      # Skip the vCenter customization spec
+      customizeGuestOs: false
+      # Allow at most one snapshot through day-2 actions (read-only after deployment)
+      snapshotLimit: 1
+      networks:
+        - network: ${resource.net.id}
+  net:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: ${input.networkTag}

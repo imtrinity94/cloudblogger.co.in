@@ -1,0 +1,93 @@
+formatVersion: 1
+# Five identical VMs, each with a different update flag.
+# Request it, then run Update with a new cpuCount, then with a new image, and compare.
+inputs:
+  image:
+    type: string
+    title: Image mapping
+    default: Ubuntu 24
+  cpuCount:
+    type: integer
+    title: vCPUs
+    minimum: 1
+    maximum: 8
+    default: 1
+  memoryMb:
+    type: integer
+    title: Memory (MB)
+    default: 2048
+  networkTag:
+    type: string
+    title: Network constraint tag
+    description: Capability tag of an existing vSphere network
+    default: env:dev
+resources:
+  # Control: no flag. Every change in the template is applied.
+  vm-plain:
+    type: Cloud.vSphere.Machine
+    properties:
+      image: ${input.image}
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: ${input.memoryMb}
+      # Remove both await* lines if VMs on this network get an IP from DHCP while provisioning
+      awaitIp: false
+      awaitHostName: false
+      networks:
+        - network: ${resource.net.id}
+  # Template changes are never applied to this VM.
+  vm-keep:
+    type: Cloud.vSphere.Machine
+    ignoreChanges: true
+    properties:
+      image: ${input.image}
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: ${input.memoryMb}
+      awaitIp: false
+      awaitHostName: false
+      networks:
+        - network: ${resource.net.id}
+  # A change to cpuCount alone does not start an update. Must be a list.
+  vm-cpuonly:
+    type: Cloud.vSphere.Machine
+    ignorePropertiesOnUpdate:
+      - cpuCount
+    properties:
+      image: ${input.image}
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: ${input.memoryMb}
+      awaitIp: false
+      awaitHostName: false
+      networks:
+        - network: ${resource.net.id}
+  # A cpuCount change rebuilds the VM; the new VM is created before the old one is deleted.
+  vm-rebuild:
+    type: Cloud.vSphere.Machine
+    recreatePropertiesOnUpdate:
+      - cpuCount
+    createBeforeDelete: true
+    properties:
+      image: ${input.image}
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: ${input.memoryMb}
+      awaitIp: false
+      awaitHostName: false
+      networks:
+        - network: ${resource.net.id}
+  # Any update that would delete or rebuild this VM is refused.
+  vm-protect:
+    type: Cloud.vSphere.Machine
+    preventDelete: true
+    properties:
+      image: ${input.image}
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: ${input.memoryMb}
+      awaitIp: false
+      awaitHostName: false
+      networks:
+        - network: ${resource.net.id}
+  net:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: ${input.networkTag}
