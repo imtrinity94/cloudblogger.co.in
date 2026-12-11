@@ -1,8 +1,8 @@
 # VCF Orchestrator Workflow Runs dashboard for VCF Operations
 
-A VCF Operations dashboard that lists every VCF Orchestrator workflow run with its status, who started it, start and end time, and the error message. It sits on top of the VCF Orchestrator management pack built with [vcf-ops-mpb-mcp](https://github.com/imtrinity94/vcf-ops-mpb-mcp).
+A VCF Operations dashboard that lists every VCF Orchestrator workflow run with its status, who started it, start and end time, and the error message.
 
-Companion to the cloudblogger.co.in post [A Workflow Runs dashboard for VCF Orchestrator in VCF Operations, built with vcf-ops-mpb-mcp](https://cloudblogger.co.in/?p=15041).
+Companion to the cloudblogger.co.in post [A Workflow Runs dashboard for VCF Orchestrator in VCF Operations](https://cloudblogger.co.in/?p=15041).
 
 Tested on VCF Operations 9.1.1 and VCF Operations Orchestrator 9.1.1 embedded in VCF Automation.
 
@@ -24,9 +24,10 @@ Tested on VCF Operations 9.1.1 and VCF Operations Orchestrator 9.1.1 embedded in
 ## Setup
 
 1. Import the package into Orchestrator and schedule the workflow every 10 minutes. Keep the resource element's id: the pack reads it by id.
-2. Import the design into Management Pack Builder, add the VCF Automation account, then build and install the pack.
-3. Import the content ZIP in VCF Operations (Operations > Configurations > Import content).
-4. Open the dashboard **VCF Orchestrator - Workflow Runs** and click your Orchestrator server.
+2. Run the workflow once by hand so the element has data.
+3. Import the design into Management Pack Builder, add the VCF Automation account, then build and install the pack.
+4. Import the content ZIP in VCF Operations (Operations > Configurations > Import content).
+5. Open the dashboard **VCF Orchestrator - Workflow Runs** and click your Orchestrator server.
 
 ## Known limits
 
