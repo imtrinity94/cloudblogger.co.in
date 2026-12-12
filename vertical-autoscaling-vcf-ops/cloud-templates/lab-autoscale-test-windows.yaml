@@ -1,0 +1,51 @@
+formatVersion: 1
+# LAB - Autoscale Test - Windows
+# Windows Server 2022 test target for the LAB vertical autoscaling workflows.
+#   - Windows 2022 image mapping, customization spec "windows" (sysprep, hostname,
+#     static IP from the vRA IP range on net:lab-vm-mgmt, Administrator password)
+#   - 20 GB data disk on SCSI 1:0, brought online as D: by vRO after provisioning
+#   - tag autoscale:scalable (becomes a vSphere tag, so the VCF Operations autoscale alerts apply)
+# CPU/Memory Hot Add and disk.EnableUUID are set afterwards by vRO.
+inputs:
+  vmName:
+    type: string
+    title: VM name
+    description: Lowercase letters, digits and hyphens, up to 15 chars (NetBIOS limit)
+    pattern: '^[a-z][a-z0-9-]{0,14}$'
+    default: lab-ascwin
+  dataDiskGb:
+    type: integer
+    title: D drive disk (GB)
+    minimum: 10
+    maximum: 200
+    default: 20
+resources:
+  data-disk:
+    type: Cloud.vSphere.Disk
+    properties:
+      capacityGb: ${input.dataDiskGb}
+      provisioningType: thin
+      SCSIController: SCSI_Controller_1
+      unitNumber: 0
+  test-vm:
+    type: Cloud.vSphere.Machine
+    properties:
+      name: ${input.vmName}
+      image: Windows 2022
+      cpuCount: 2
+      totalMemoryMB: 4096
+      customizationSpec: windows
+      tags:
+        - key: autoscale
+          value: scalable
+      attachedDisks:
+        - source: ${resource.data-disk.id}
+      networks:
+        - network: ${resource.mgmt-net.id}
+          assignment: static
+  mgmt-net:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: net:lab-vm-mgmt

@@ -1,0 +1,79 @@
+---
+# LAB - Autoscale - Extend Linux Filesystem
+# Called by vRO workflow "LAB - Autoscale - Scale Up Disk" after it has added a new VMDK.
+# Extra vars (passed by vRO, so the job template needs "Prompt on launch" for Limit and Variables):
+#   target_mount      mount point to grow, e.g. /data
+#   new_disk_size_gb  size of the VMDK vRO just added (used to find it in the guest)
+#   new_disk_scsi_id  vSphere SCSI id of the new disk, e.g. scsi0:3 (logged for traceability)
+# Works for filesystems on LVM (ext4 or xfs). Non-LVM mounts fail with a clear message.
+
+- name: LAB - Autoscale - Extend Linux Filesystem
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    target_mount: ""
+    new_disk_size_gb: 0
+    new_disk_scsi_id: ""
+
+  tasks:
+    - name: Check inputs
+      ansible.builtin.assert:
+        that:
+          - target_mount | length > 0
+          - new_disk_size_gb | int > 0
+        fail_msg: "target_mount and new_disk_size_gb are required"
+
+    - name: Rescan SCSI buses so the new disk appears
+      ansible.builtin.shell: |
+        for h in /sys/class/scsi_host/host*/scan; do echo "- - -" > "$h"; done
+        sleep 3
+      changed_when: false
+
+    - name: Find the device behind the mount point
+      ansible.builtin.command: findmnt -n -o SOURCE --target {{ target_mount }}
+      register: mount_source
+      changed_when: false
+
+    - name: Find its volume group
+      ansible.builtin.command: lvs --noheadings -o vg_name {{ mount_source.stdout | trim }}
+      register: vg_lookup
+      changed_when: false
+      failed_when: vg_lookup.rc != 0 or (vg_lookup.stdout | trim) | length == 0
+
+    - name: Find the new empty disk of the expected size
+      ansible.builtin.shell: |
+        size=$(( {{ new_disk_size_gb | int }} * 1024 * 1024 * 1024 ))
+        for d in $(lsblk -dnbo NAME,SIZE,TYPE | awk -v s="$size" '$3=="disk" && $2==s {print $1}'); do
+          if [ "$(lsblk -n /dev/$d | wc -l)" -eq 1 ] && ! pvs /dev/$d >/dev/null 2>&1 && ! blkid /dev/$d >/dev/null 2>&1; then
+            echo "/dev/$d"
+            break
+          fi
+        done
+      register: new_disk
+      changed_when: false
+      failed_when: (new_disk.stdout | trim) | length == 0
+
+    - name: Show what will be done
+      ansible.builtin.debug:
+        msg: >-
+          Extending {{ target_mount }} ({{ mount_source.stdout | trim }}, VG {{ vg_lookup.stdout | trim }})
+          with {{ new_disk.stdout | trim }} ({{ new_disk_size_gb }} GB, vSphere {{ new_disk_scsi_id }})
+
+    - name: Create the physical volume
+      ansible.builtin.command: pvcreate {{ new_disk.stdout | trim }}
+
+    - name: Add it to the volume group
+      ansible.builtin.command: vgextend {{ vg_lookup.stdout | trim }} {{ new_disk.stdout | trim }}
+
+    - name: Grow the logical volume and its filesystem
+      ansible.builtin.command: lvextend -r -l +100%FREE {{ mount_source.stdout | trim }}
+
+    - name: Report the new size
+      ansible.builtin.command: df -h {{ target_mount }}
+      register: df_out
+      changed_when: false
+
+    - name: Result
+      ansible.builtin.debug:
+        var: df_out.stdout_lines

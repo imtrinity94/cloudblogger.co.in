@@ -1,0 +1,153 @@
+formatVersion: 2
+name: LAB - Autoscale Test - Ubuntu
+version: 1.1.0
+description: >-
+  Ubuntu 24.04 test target for the LAB vertical autoscaling workflows. Tagged autoscale:scalable
+  (becomes a vSphere tag, so the VCF Operations autoscale alerts apply). A data disk is turned into
+  LVM volume group datavg with /data on it (ext4) for the AWX filesystem-extend test. stress-ng is
+  installed for CPU and memory load tests. Static IP from the vRA IP range on net:lab-vm-mgmt via
+  cloud-init. CPU/Memory Hot Add and disk.EnableUUID are set afterwards by vRO.
+variables:
+  imageOva: https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.ova
+  networkTag: net:lab-vm-mgmt
+  dnsDomain: vmw.lab
+inputs:
+  hostName:
+    type: string
+    title: Host name prefix
+    default: lab-asclx
+    pattern: ^[a-z][a-z0-9-]{1,14}$
+  userName:
+    type: string
+    title: Login user (sudo, must match the AWX machine credential)
+    default: ansible
+    pattern: ^(?!root$|admin$|ubuntu$)[a-z][a-z0-9_-]{2,15}$
+  userPassword:
+    type: string
+    title: Login user password
+    encrypted: true
+    minLength: 10
+    maxLength: 32
+  dataDiskGb:
+    type: integer
+    title: /data disk (GB)
+    default: 20
+    minimum: 10
+    maximum: 200
+resources:
+  testNetwork:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: ${variable.networkTag}
+  dataDisk:
+    type: Cloud.vSphere.Disk
+    properties:
+      capacityGb: ${input.dataDiskGb}
+      provisioningType: thin
+  testVm:
+    type: Cloud.vSphere.Machine
+    properties:
+      name: ${input.hostName}
+      imageRef: ${variable.imageOva}
+      cpuCount: 2
+      totalMemoryMB: 4096
+      storage:
+        bootDiskCapacityInGB: 20
+      attachedDisks:
+        - source: ${resource.dataDisk.id}
+      tags:
+        - key: autoscale
+          value: scalable
+      customizeGuestOs: false
+      networks:
+        - network: ${resource.testNetwork.id}
+          assignment: static
+      cloudConfig: |
+        #cloud-config
+        hostname: ${self.resourceName}
+        fqdn: ${self.resourceName}.${variable.dnsDomain}
+        manage_etc_hosts: true
+        users:
+          - name: ${input.userName}
+            groups: [users, sudo]
+            shell: /bin/bash
+            lock_passwd: false
+            sudo: ALL=(ALL) NOPASSWD:ALL
+        chpasswd:
+          expire: false
+          users:
+            - name: ${input.userName}
+              password: ${input.userPassword}
+              type: text
+        ssh_pwauth: true
+        write_files:
+          - path: /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+            content: |
+              network: {config: disabled}
+          - path: /usr/local/sbin/static-ip-setup.sh
+            permissions: '0750'
+            content: |
+              #!/bin/bash
+              IP="${self.networks[0].address}"
+              MASK="${self.networks[0].netmask}"
+              GW="${self.networks[0].gateway}"
+              DNS="${join(self.networks[0].dns, ',')}"
+              DOMAIN="${self.networks[0].domain}"
+              PREFIX=0
+              for OCTET in $(echo "$MASK" | tr '.' ' '); do
+                case "$OCTET" in
+                  255) PREFIX=$((PREFIX+8));; 254) PREFIX=$((PREFIX+7));; 252) PREFIX=$((PREFIX+6));;
+                  248) PREFIX=$((PREFIX+5));; 240) PREFIX=$((PREFIX+4));; 224) PREFIX=$((PREFIX+3));;
+                  192) PREFIX=$((PREFIX+2));; 128) PREFIX=$((PREFIX+1));;
+                esac
+              done
+              NIC=$(ls /sys/class/net | grep -v '^lo$' | head -n 1)
+              rm -f /etc/netplan/*.yaml
+              cat > /etc/netplan/60-static.yaml <<EOF
+              network:
+                version: 2
+                ethernets:
+                  $NIC:
+                    dhcp4: false
+                    addresses: [$IP/$PREFIX]
+                    routes:
+                      - to: default
+                        via: $GW
+                    nameservers:
+                      addresses: [$DNS]
+                      search: [$DOMAIN]
+              EOF
+              chmod 600 /etc/netplan/60-static.yaml
+              netplan apply
+              sleep 10
+          - path: /usr/local/sbin/data-lvm-setup.sh
+            permissions: '0750'
+            content: |
+              #!/bin/bash
+              set -e
+              ROOT_DISK=$(lsblk -no PKNAME "$(findmnt -n -o SOURCE /)" | head -n 1)
+              DATA_DISK=""
+              for d in $(lsblk -dn -o NAME,TYPE | awk '$2=="disk" {print $1}'); do
+                if [ "$d" != "$ROOT_DISK" ] && [ "$(lsblk -n /dev/$d | wc -l)" -eq 1 ]; then DATA_DISK="/dev/$d"; break; fi
+              done
+              [ -n "$DATA_DISK" ] || { echo "no data disk found"; exit 1; }
+              pvcreate "$DATA_DISK"
+              vgcreate datavg "$DATA_DISK"
+              lvcreate -y -l 100%FREE -n data datavg
+              mkfs.ext4 -q /dev/datavg/data
+              mkdir -p /data
+              echo '/dev/datavg/data /data ext4 defaults 0 2' >> /etc/fstab
+              mount /data
+        runcmd:
+          - /usr/local/sbin/static-ip-setup.sh > /var/log/static-ip-setup.log 2>&1
+          - /usr/local/sbin/data-lvm-setup.sh > /var/log/data-lvm-setup.log 2>&1
+          - DEBIAN_FRONTEND=noninteractive apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y stress-ng lvm2 > /var/log/autoscale-test-packages.log 2>&1
+outputs:
+  ipAddress:
+    description: IP address of the test VM
+    value: ${resource.testVm.address}
+  hostName:
+    description: VM name
+    value: ${resource.testVm.resourceName}
