@@ -24,10 +24,13 @@
     Policy to enable the alert definitions in. Default: the policy marked as default in VCF Operations.
 
 .PARAMETER SkipCertificateCheck
-    Lab only: accept a self-signed certificate (PowerShell 7).
+    Lab only: accept a certificate this machine does not trust. Works in Windows PowerShell 5.1 and PowerShell 7.
 
 .EXAMPLE
     ./Import-LabAutoscaleOpsContent.ps1 -OpsHost ops.vmw.lab -SkipCertificateCheck
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File .\Import-LabAutoscaleOpsContent.ps1 -OpsHost ops.vmw.lab -SkipCertificateCheck
 #>
 [CmdletBinding()]
 param(
@@ -42,7 +45,24 @@ $ErrorActionPreference = 'Stop'
 if (-not $Credential) { $Credential = Get-Credential -Message "VCF Operations account for $OpsHost" }
 $base = "https://$OpsHost/suite-api/api"
 $common = @{ ContentType = 'application/json'; Headers = @{ Accept = 'application/json' } }
-if ($SkipCertificateCheck -and $PSVersionTable.PSVersion.Major -ge 7) { $common.SkipCertificateCheck = $true }
+if ($PSVersionTable.PSVersion.Major -lt 6) {
+    # Windows PowerShell 5.1: TLS 1.2 is not on by default, and there is no -SkipCertificateCheck
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    if ($SkipCertificateCheck) {
+        if (-not ('LabTrustAllCerts' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System.Net;
+using System.Security.Cryptography.X509Certificates;
+public class LabTrustAllCerts : ICertificatePolicy {
+    public bool CheckValidationResult(ServicePoint sp, X509Certificate cert, WebRequest req, int problem) { return true; }
+}
+'@
+        }
+        [Net.ServicePointManager]::CertificatePolicy = New-Object LabTrustAllCerts
+    }
+} elseif ($SkipCertificateCheck) {
+    $common.SkipCertificateCheck = $true
+}
 
 $auth = Invoke-RestMethod @common -Method Post -Uri "$base/auth/token/acquire" -Body (@{
     username = $Credential.UserName; password = $Credential.GetNetworkCredential().Password; authSource = $AuthSource
