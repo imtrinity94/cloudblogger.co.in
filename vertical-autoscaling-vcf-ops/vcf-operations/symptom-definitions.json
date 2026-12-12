@@ -1,0 +1,170 @@
+[
+  {
+    "name": "LAB - Autoscale - VM CPU usage at or above 85% for 25 min",
+    "adapterKindKey": "VMWARE",
+    "resourceKindKey": "VirtualMachine",
+    "waitCycles": 5,
+    "cancelCycles": 1,
+    "state": {
+      "severity": "WARNING",
+      "condition": {
+        "type": "CONDITION_HT",
+        "key": "cpu|usage_average",
+        "operator": "GT_EQ",
+        "value": "85",
+        "valueType": "NUMERIC",
+        "instanced": false,
+        "thresholdType": "STATIC"
+      }
+    }
+  },
+  {
+    "name": "LAB - Autoscale - VM CPU usage above 90% for 5 min",
+    "adapterKindKey": "VMWARE",
+    "resourceKindKey": "VirtualMachine",
+    "waitCycles": 1,
+    "cancelCycles": 1,
+    "state": {
+      "severity": "CRITICAL",
+      "condition": {
+        "type": "CONDITION_HT",
+        "key": "cpu|usage_average",
+        "operator": "GT",
+        "value": "90",
+        "valueType": "NUMERIC",
+        "instanced": false,
+        "thresholdType": "STATIC"
+      }
+    }
+  },
+  {
+    "name": "LAB - Autoscale - VM memory usage at or above 90% for 25 min",
+    "adapterKindKey": "VMWARE",
+    "resourceKindKey": "VirtualMachine",
+    "waitCycles": 5,
+    "cancelCycles": 1,
+    "state": {
+      "severity": "WARNING",
+      "condition": {
+        "type": "CONDITION_HT",
+        "key": "mem|usage_average",
+        "operator": "GT_EQ",
+        "value": "90",
+        "valueType": "NUMERIC",
+        "instanced": false,
+        "thresholdType": "STATIC"
+      }
+    }
+  },
+  {
+    "name": "LAB - Autoscale - VM memory usage above 95% for 5 min",
+    "adapterKindKey": "VMWARE",
+    "resourceKindKey": "VirtualMachine",
+    "waitCycles": 1,
+    "cancelCycles": 1,
+    "state": {
+      "severity": "CRITICAL",
+      "condition": {
+        "type": "CONDITION_HT",
+        "key": "mem|usage_average",
+        "operator": "GT",
+        "value": "95",
+        "valueType": "NUMERIC",
+        "instanced": false,
+        "thresholdType": "STATIC"
+      }
+    }
+  },
+  {
+    "name": "LAB - Autoscale - Guest filesystem at or above 90%",
+    "adapterKindKey": "VMWARE",
+    "resourceKindKey": "VirtualMachine",
+    "waitCycles": 1,
+    "cancelCycles": 1,
+    "state": {
+      "severity": "WARNING",
+      "condition": {
+        "type": "CONDITION_HT",
+        "key": "guestfilesystem|percentage",
+        "operator": "GT_EQ",
+        "value": "90",
+        "valueType": "NUMERIC",
+        "instanced": true,
+        "thresholdType": "STATIC"
+      }
+    }
+  },
+  {
+    "name": "LAB - Autoscale - Guest filesystem above 95%",
+    "adapterKindKey": "VMWARE",
+    "resourceKindKey": "VirtualMachine",
+    "waitCycles": 1,
+    "cancelCycles": 1,
+    "state": {
+      "severity": "CRITICAL",
+      "condition": {
+        "type": "CONDITION_HT",
+        "key": "guestfilesystem|percentage",
+        "operator": "GT",
+        "value": "95",
+        "valueType": "NUMERIC",
+        "instanced": true,
+        "thresholdType": "STATIC"
+      }
+    }
+  },
+  {
+    "name": "LAB - Autoscale - Guest OS family is Windows",
+    "adapterKindKey": "VMWARE",
+    "resourceKindKey": "VirtualMachine",
+    "waitCycles": 1,
+    "cancelCycles": 1,
+    "state": {
+      "severity": "INFORMATION",
+      "condition": {
+        "type": "CONDITION_PROPERTY_STRING",
+        "key": "summary|guest|guestFamily",
+        "operator": "EQ",
+        "stringValue": "windowsGuest",
+        "instanced": false,
+        "thresholdType": "STATIC"
+      }
+    }
+  },
+  {
+    "name": "LAB - Autoscale - Guest OS family is Linux",
+    "adapterKindKey": "VMWARE",
+    "resourceKindKey": "VirtualMachine",
+    "waitCycles": 1,
+    "cancelCycles": 1,
+    "state": {
+      "severity": "INFORMATION",
+      "condition": {
+        "type": "CONDITION_PROPERTY_STRING",
+        "key": "summary|guest|guestFamily",
+        "operator": "EQ",
+        "stringValue": "linuxGuest",
+        "instanced": false,
+        "thresholdType": "STATIC"
+      }
+    }
+  },
+  {
+    "name": "LAB - Autoscale - VM has vSphere tag scalable",
+    "adapterKindKey": "VMWARE",
+    "resourceKindKey": "VirtualMachine",
+    "waitCycles": 1,
+    "cancelCycles": 1,
+    "state": {
+      "severity": "INFORMATION",
+      "condition": {
+        "type": "CONDITION_PROPERTY_STRING",
+        "key": "summary|tagJson",
+        "operator": "CONTAINS",
+        "stringValue": "\"name\":\"scalable\"",
+        "instanced": false,
+        "thresholdType": "STATIC"
+      }
+    }
+  }
+]

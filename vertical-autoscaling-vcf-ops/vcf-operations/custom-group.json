@@ -1,0 +1,32 @@
+{
+  "resourceKey": {
+    "name": "LAB - Autoscale - Scalable VMs",
+    "adapterKindKey": "Container",
+    "resourceKindKey": "Environment"
+  },
+  "autoResolveMembership": true,
+  "membershipDefinition": {
+    "includedResources": [],
+    "excludedResources": [],
+    "custom-group-properties": [],
+    "rules": [
+      {
+        "resourceKindKey": {
+          "resourceKind": "VirtualMachine",
+          "adapterKind": "VMWARE"
+        },
+        "statConditionRules": [],
+        "propertyConditionRules": [
+          {
+            "key": "summary|tagJson",
+            "stringValue": "\"name\":\"scalable\"",
+            "compareOperator": "CONTAINS"
+          }
+        ],
+        "resourceNameConditionRules": [],
+        "relationshipConditionRules": [],
+        "resourceTagConditionRules": []
+      }
+    ]
+  }
+}

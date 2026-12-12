@@ -1,0 +1,69 @@
+{
+  "_comment": "Each alert fires when every group in allOf matches; inside a group any one symptom is enough. Symptoms are referenced by name: create them first and swap in their ids (see Import-LabAutoscaleOpsContent.ps1). Alert type 15, adapter VMWARE, resource VirtualMachine, waitCycles 1, cancelCycles 1, severity AUTO.",
+  "alerts": [
+    {
+      "name": "LAB - Autoscale - VM CPU scale-up needed",
+      "subType": 19,
+      "impact": "health",
+      "description": "VM tagged scalable has CPU usage at or above 85% for 25 minutes or above 90% for 5 minutes. Remediation: vRO workflow LAB - Autoscale - Scale Up CPU (+25% vCPU, once per day).",
+      "allOf": [
+        [
+          "LAB - Autoscale - VM CPU usage at or above 85% for 25 min",
+          "LAB - Autoscale - VM CPU usage above 90% for 5 min"
+        ],
+        [
+          "LAB - Autoscale - VM has vSphere tag scalable"
+        ]
+      ]
+    },
+    {
+      "name": "LAB - Autoscale - VM memory scale-up needed",
+      "subType": 19,
+      "impact": "health",
+      "description": "VM tagged scalable has memory usage at or above 90% for 25 minutes or above 95% for 5 minutes. Remediation: vRO workflow LAB - Autoscale - Scale Up Memory (+25% memory, once per day).",
+      "allOf": [
+        [
+          "LAB - Autoscale - VM memory usage at or above 90% for 25 min",
+          "LAB - Autoscale - VM memory usage above 95% for 5 min"
+        ],
+        [
+          "LAB - Autoscale - VM has vSphere tag scalable"
+        ]
+      ]
+    },
+    {
+      "name": "LAB - Autoscale - Windows disk scale-up needed",
+      "subType": 20,
+      "impact": "risk",
+      "description": "A Windows VM tagged scalable has a guest partition at or above 90% used. Remediation: vRO workflow LAB - Autoscale - Scale Up Disk (VMDK grow + Resize-Partition, once per day per drive).",
+      "allOf": [
+        [
+          "LAB - Autoscale - Guest filesystem at or above 90%"
+        ],
+        [
+          "LAB - Autoscale - Guest OS family is Windows"
+        ],
+        [
+          "LAB - Autoscale - VM has vSphere tag scalable"
+        ]
+      ]
+    },
+    {
+      "name": "LAB - Autoscale - Linux disk scale-up needed",
+      "subType": 20,
+      "impact": "risk",
+      "description": "A Linux VM tagged scalable has a guest filesystem above 95% used. Remediation: vRO workflow LAB - Autoscale - Scale Up Disk (new VMDK + AWX LVM extend, once per day per mount).",
+      "allOf": [
+        [
+          "LAB - Autoscale - Guest filesystem above 95%"
+        ],
+        [
+          "LAB - Autoscale - Guest OS family is Linux"
+        ],
+        [
+          "LAB - Autoscale - VM has vSphere tag scalable"
+        ]
+      ]
+    }
+  ]
+}
