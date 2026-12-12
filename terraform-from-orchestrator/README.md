@@ -1,0 +1,18 @@
+# Run Terraform from VCF Operations Orchestrator over SSH
+
+Files for the cloudblogger.co.in post *Run Terraform from VCF Operations Orchestrator over SSH*.
+
+Tested end to end on VCF Operations Orchestrator 9.1.2 (build 25907470) embedded in VCF Automation 9.1.2,
+Terraform 1.17.2 on Ubuntu 24.04, SeaweedFS 4.57 and Gitea 28.4.0 (December 2026).
+
+| Path | What it is |
+|------|------------|
+| `com.sandbox.terraform_v2.0.0.package` | vRO package: 3 workflows (folder `LAB/Terraform`), 9 actions in `com.sandbox.terraform`, configuration elements (SecureString values are empty, set your own) |
+| `actions/*.js` | Every action as plain JavaScript, for reading without importing |
+| `platform/setup-platform.sh` | Sets up the platform VM: SeaweedFS (S3 state and logs) and Gitea (module repository). Fill in the five values at the top first |
+| `stacks/demo-pet/main.tf` | Demo stack (random provider only) with one secret variable |
+
+Order: platform VM → push and tag the demo stack → import the package and fill in the configuration elements →
+run `LAB - Terraform - Sync Provider Mirror` → run `LAB - Terraform - Run Module` (`plan`, then `apply-plan`, then `destroy`).
+
+Not affiliated with VMware by Broadcom. Provided as is: test it in a lab first.
