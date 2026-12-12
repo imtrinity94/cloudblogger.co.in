@@ -1,12 +1,13 @@
 formatVersion: 2
 name: LAB - Autoscale Test - Ubuntu
-version: 1.1.1
+version: 1.1.2
 description: >-
   Ubuntu 24.04 test target for the LAB vertical autoscaling workflows. Tagged autoscale:scalable
   (becomes a vSphere tag, so the VCF Operations autoscale alerts apply). A data disk is turned into
   LVM volume group datavg with /data on it (ext4) for the AWX filesystem-extend test. stress-ng is
   installed for CPU and memory load tests. Static IP from the vRA IP range on net:lab-vm-mgmt via
-  cloud-init. CPU/Memory Hot Add and disk.EnableUUID are set afterwards by vRO.
+  cloud-init. A udev rule brings hot-added vCPUs online (Ubuntu leaves them offline otherwise).
+  CPU/Memory Hot Add and disk.EnableUUID are set afterwards by vRO.
 variables:
   imageOva: https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.ova
   networkTag: net:lab-vm-mgmt
@@ -122,14 +123,18 @@ resources:
               chmod 600 /etc/netplan/60-static.yaml
               netplan apply
               sleep 10
+          - path: /etc/udev/rules.d/80-hotplug-cpu.rules
+            content: |
+              SUBSYSTEM=="cpu", ACTION=="add", TEST=="online", ATTR{online}=="0", ATTR{online}="1"
           - path: /usr/local/sbin/data-lvm-setup.sh
             permissions: '0750'
             content: |
               #!/bin/bash
               set -e
+              # -e 2,11 skips floppy and CD-ROM devices (a vSphere VM can show fd0 as a 4K "disk")
               ROOT_DISK=$(lsblk -no PKNAME "$(findmnt -n -o SOURCE /)" | head -n 1)
               DATA_DISK=""
-              for d in $(lsblk -dn -o NAME,TYPE | awk '$2=="disk" {print $1}'); do
+              for d in $(lsblk -dn -e 2,11 -o NAME,TYPE | awk '$2=="disk" {print $1}'); do
                 if [ "$d" != "$ROOT_DISK" ] && [ "$(lsblk -n /dev/$d | wc -l)" -eq 1 ]; then DATA_DISK="/dev/$d"; break; fi
               done
               [ -n "$DATA_DISK" ] || { echo "no data disk found"; exit 1; }
