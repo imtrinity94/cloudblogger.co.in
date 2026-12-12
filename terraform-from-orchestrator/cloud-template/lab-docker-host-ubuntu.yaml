@@ -1,0 +1,194 @@
+formatVersion: 2
+name: LAB - Docker Host - Ubuntu
+version: 1.2.0
+description: >-
+  Ubuntu 24.04 Docker host. Image comes straight from the Ubuntu cloud image OVA URL (imageRef),
+  size is set with cpuCount / totalMemoryMB (no flavor mapping), no customization spec. Static IP
+  is taken from the vRA IP range on net:lab-vm-mgmt, so it can be requested repeatedly.
+variables:
+  imageOva: https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.ova
+  networkTag: net:lab-vm-mgmt
+  dnsDomain: vmw.lab
+  dockerApiPort: 2375
+inputs:
+  hostName:
+    type: string
+    title: Host name prefix
+    description: Leave as is; vRA adds a unique suffix to every deployment
+    default: dockerhost
+    pattern: ^[a-z][a-z0-9-]{1,14}$
+  cpuCount:
+    type: integer
+    title: vCPU
+    default: 2
+    minimum: 1
+    maximum: 8
+  memoryGb:
+    type: integer
+    title: Memory (GB)
+    default: 4
+    minimum: 2
+    maximum: 32
+  diskSizeGb:
+    type: integer
+    title: Disk size (GB)
+    default: 30
+    minimum: 20
+    maximum: 200
+  userName:
+    type: string
+    title: Docker user
+    description: Non-root account, added to the docker group
+    default: dockeruser
+    minLength: 3
+    maxLength: 16
+    pattern: ^(?!root$|docker$|admin$|ubuntu$)[a-z][a-z0-9_-]{2,15}$
+  userPassword:
+    type: string
+    title: Docker user password
+    encrypted: true
+    minLength: 10
+    maxLength: 32
+  enableRemoteApi:
+    type: boolean
+    title: Expose Docker API on TCP 2375
+    description: Unauthenticated, plain TCP. Lab use only.
+    default: true
+  deployTestPage:
+    type: boolean
+    title: Start an nginx test page on port 80
+    description: Runs the nginx container so http://<ip> shows a page once the host is ready
+    default: false
+resources:
+  dockerNetwork:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: ${variable.networkTag}
+  dockerHost:
+    type: Cloud.vSphere.Machine
+    properties:
+      name: ${input.hostName}
+      imageRef: ${variable.imageOva}
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: ${input.memoryGb * 1024}
+      storage:
+        bootDiskCapacityInGB: ${input.diskSizeGb}
+      tags:
+        - key: role
+          value: docker
+      # No vSphere guest customization: cloud-init (OVF user-data) applies the vRA-allocated IP itself
+      customizeGuestOs: false
+      networks:
+        - network: ${resource.dockerNetwork.id}
+          assignment: static
+      cloudConfig: |
+        #cloud-config
+        hostname: ${self.resourceName}
+        fqdn: ${self.resourceName}.${variable.dnsDomain}
+        manage_etc_hosts: true
+        users:
+          - name: ${input.userName}
+            groups: [users]
+            shell: /bin/bash
+            lock_passwd: false
+        chpasswd:
+          expire: false
+          users:
+            - name: ${input.userName}
+              password: ${input.userPassword}
+              type: text
+        ssh_pwauth: true
+        write_files:
+          - path: /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+            content: |
+              network: {config: disabled}
+          - path: /usr/local/sbin/static-ip-setup.sh
+            permissions: '0750'
+            content: |
+              #!/bin/bash
+              IP="${self.networks[0].address}"
+              MASK="${self.networks[0].netmask}"
+              GW="${self.networks[0].gateway}"
+              DNS="${join(self.networks[0].dns, ',')}"
+              DOMAIN="${self.networks[0].domain}"
+              PREFIX=0
+              for OCTET in $(echo "$MASK" | tr '.' ' '); do
+                case "$OCTET" in
+                  255) PREFIX=$((PREFIX+8));; 254) PREFIX=$((PREFIX+7));; 252) PREFIX=$((PREFIX+6));;
+                  248) PREFIX=$((PREFIX+5));; 240) PREFIX=$((PREFIX+4));; 224) PREFIX=$((PREFIX+3));;
+                  192) PREFIX=$((PREFIX+2));; 128) PREFIX=$((PREFIX+1));;
+                esac
+              done
+              NIC=$(ls /sys/class/net | grep -v '^lo$' | head -n 1)
+              rm -f /etc/netplan/*.yaml
+              cat > /etc/netplan/60-static.yaml <<EOF
+              network:
+                version: 2
+                ethernets:
+                  $NIC:
+                    dhcp4: false
+                    addresses: [$IP/$PREFIX]
+                    routes:
+                      - to: default
+                        via: $GW
+                    nameservers:
+                      addresses: [$DNS]
+                      search: [$DOMAIN]
+              EOF
+              chmod 600 /etc/netplan/60-static.yaml
+              netplan apply
+              sleep 10
+          - path: /usr/local/sbin/docker-host-setup.sh
+            permissions: '0750'
+            content: |
+              #!/bin/bash
+              REMOTE_API="${input.enableRemoteApi}"
+              TEST_PAGE="${input.deployTestPage}"
+              API_PORT="${variable.dockerApiPort}"
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y docker.io
+              usermod -aG docker ${input.userName}
+              if [ "$REMOTE_API" = "true" ]; then
+                mkdir -p /etc/systemd/system/docker.service.d
+                printf '%s\n' '[Service]' 'ExecStart=' "ExecStart=/usr/bin/dockerd -H fd:// -H tcp://0.0.0.0:$API_PORT --containerd=/run/containerd/containerd.sock" > /etc/systemd/system/docker.service.d/10-remote-api.conf
+              fi
+              systemctl daemon-reload
+              systemctl enable docker
+              systemctl restart docker
+              if [ "$TEST_PAGE" = "true" ]; then
+                docker run -d --name testpage --restart unless-stopped -p 80:80 nginx:stable
+              fi
+        runcmd:
+          - /usr/local/sbin/static-ip-setup.sh > /var/log/static-ip-setup.log 2>&1
+          - /usr/local/sbin/docker-host-setup.sh > /var/log/docker-host-setup.log 2>&1
+outputs:
+  __deploymentOverview:
+    value: |
+      ### Docker host
+
+      <table>
+        <tr><td><b>Host name</b></td><td>${resource.dockerHost.resourceName}.${variable.dnsDomain}</td></tr>
+        <tr><td><b>IP address</b></td><td>${resource.dockerHost.address}</td></tr>
+        <tr><td><b>Size</b></td><td>${input.cpuCount} vCPU / ${input.memoryGb} GB / ${input.diskSizeGb} GB disk</td></tr>
+        <tr><td><b>SSH</b></td><td><code>ssh ${input.userName}@${resource.dockerHost.address}</code></td></tr>
+        <tr><td><b>Docker API</b></td><td>${input.enableRemoteApi ? '<code>tcp://' + resource.dockerHost.address + ':' + to_string(variable.dockerApiPort) + '</code> (no TLS, lab only)' : 'disabled'}</td></tr>
+        <tr><td><b>Test page</b></td><td>${input.deployTestPage ? '<a href="http://' + resource.dockerHost.address + '/" target="_blank">http://' + resource.dockerHost.address + '/</a>' : 'not deployed'}</td></tr>
+      </table>
+
+      Docker is installed by cloud-init and is ready about two minutes after the deployment completes.
+      Logs: <code>/var/log/static-ip-setup.log</code> and <code>/var/log/docker-host-setup.log</code>.
+  ipAddress:
+    description: IP address of the Docker host
+    value: ${resource.dockerHost.address}
+  hostName:
+    description: Host name of the Docker host
+    value: ${resource.dockerHost.resourceName}
+  dockerEndpoint:
+    description: Docker API endpoint (only when the remote API is enabled)
+    value: "${input.enableRemoteApi ? 'tcp://' + resource.dockerHost.address + ':' + to_string(variable.dockerApiPort) : 'disabled'}"
+  sshCommand:
+    description: SSH login for the Docker user
+    value: "${'ssh ' + input.userName + '@' + resource.dockerHost.address}"
