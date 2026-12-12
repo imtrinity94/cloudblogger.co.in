@@ -1,6 +1,6 @@
 formatVersion: 2
 name: LAB - Autoscale Test - Ubuntu
-version: 1.1.0
+version: 1.1.1
 description: >-
   Ubuntu 24.04 test target for the LAB vertical autoscaling workflows. Tagged autoscale:scalable
   (becomes a vSphere tag, so the VCF Operations autoscale alerts apply). A data disk is turned into
@@ -26,7 +26,7 @@ inputs:
     type: string
     title: Login user password
     encrypted: true
-    minLength: 10
+    minLength: 8
     maxLength: 32
   dataDiskGb:
     type: integer
