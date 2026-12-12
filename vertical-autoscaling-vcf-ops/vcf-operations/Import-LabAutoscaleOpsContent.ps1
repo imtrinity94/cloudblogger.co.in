@@ -7,6 +7,10 @@
     through the VCF Operations Suite API. Symptoms are created first; alerts reference them by name, and the script
     swaps in the new symptom ids. Objects that already exist (same name) are skipped, so it is safe to run again.
 
+    New alert definitions are not evaluated until they are enabled in the policy that applies to the VMs, so the
+    script enables the four alerts in that policy (the default policy unless -PolicyName is given). At the end it
+    prints the alert definition ids to paste into the alertWorkflowMap attribute of the LAB_Autoscale config element.
+
 .PARAMETER OpsHost
     VCF Operations FQDN or IP, e.g. ops.vmw.lab
 
@@ -15,6 +19,9 @@
 
 .PARAMETER AuthSource
     Auth source name. 'local' for local accounts.
+
+.PARAMETER PolicyName
+    Policy to enable the alert definitions in. Default: the policy marked as default in VCF Operations.
 
 .PARAMETER SkipCertificateCheck
     Lab only: accept a self-signed certificate (PowerShell 7).
@@ -27,6 +34,7 @@ param(
     [Parameter(Mandatory = $true)] [string] $OpsHost,
     [pscredential] $Credential,
     [string] $AuthSource = 'local',
+    [string] $PolicyName,
     [switch] $SkipCertificateCheck
 )
 
@@ -59,8 +67,10 @@ try {
 
     # Alert definitions
     $existingAlerts = (Invoke-RestMethod @common -Method Get -Uri "$base/alertdefinitions?adapterKind=VMWARE&resourceKind=VirtualMachine&pageSize=2000").alertDefinitions
+    $alertIds = [ordered]@{}
     foreach ($a in (Get-Content (Join-Path $PSScriptRoot 'alert-definitions.json') -Raw | ConvertFrom-Json).alerts) {
-        if ($existingAlerts | Where-Object { $_.name -eq $a.name }) { Write-Host "Alert exists: $($a.name)"; continue }
+        $foundAlert = $existingAlerts | Where-Object { $_.name -eq $a.name } | Select-Object -First 1
+        if ($foundAlert) { Write-Host "Alert exists: $($a.name)"; $alertIds[$a.name] = $foundAlert.id; continue }
         $sets = @()
         foreach ($group in $a.allOf) {
             $sets += @{ type = 'SYMPTOM_SET'; relation = 'SELF'; symptomSetOperator = 'OR'; symptomDefinitionIds = @($group | ForEach-Object { $symptomIds[$_] }) }
@@ -74,8 +84,19 @@ try {
                 impact = @{ impactType = 'BADGE'; detail = $a.impact }
             })
         }
-        Invoke-RestMethod @common -Method Post -Uri "$base/alertdefinitions" -Body ($body | ConvertTo-Json -Depth 12) | Out-Null
+        $createdAlert = Invoke-RestMethod @common -Method Post -Uri "$base/alertdefinitions" -Body ($body | ConvertTo-Json -Depth 12)
         Write-Host "Alert created: $($a.name)"
+        $alertIds[$a.name] = $createdAlert.id
+    }
+
+    # Enable the alerts in the policy that applies to the VMs (new definitions are not evaluated until then)
+    $policies = (Invoke-RestMethod @common -Method Get -Uri "$base/policies").policySummaries
+    if ($PolicyName) { $policy = $policies | Where-Object { $_.name -eq $PolicyName } | Select-Object -First 1 }
+    else { $policy = $policies | Where-Object { $_.defaultPolicy } | Select-Object -First 1 }
+    if (-not $policy) { throw "Policy not found: $(if ($PolicyName) { $PolicyName } else { '<default policy>' })" }
+    foreach ($name in $alertIds.Keys) {
+        Invoke-RestMethod @common -Method Put -Uri "$base/alertdefinitions/$($alertIds[$name])/enable?policyId=$($policy.id)" | Out-Null
+        Write-Host "Alert enabled in policy '$($policy.name)': $name"
     }
 
     # Custom group
@@ -87,6 +108,10 @@ try {
         Invoke-RestMethod @common -Method Post -Uri "$base/resources/groups" -Body ($group | ConvertTo-Json -Depth 12) | Out-Null
         Write-Host "Custom group created: $($group.resourceKey.name)"
     }
+
+    Write-Host ''
+    Write-Host 'Alert definition ids (for LAB_Autoscale.alertWorkflowMap):'
+    foreach ($name in $alertIds.Keys) { Write-Host "  $($alertIds[$name])  $name" }
 } finally {
     Invoke-RestMethod @common -Method Post -Uri "$base/auth/token/release" | Out-Null
 }
