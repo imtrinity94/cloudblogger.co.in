@@ -7,7 +7,7 @@ Terraform 1.17.2 on Ubuntu 24.04, SeaweedFS 4.57 and Gitea 28.4.0 (December 2026
 
 | Path | What it is |
 |------|------------|
-| `com.sandbox.terraform_v2.0.0.package` | vRO package: 3 workflows (folder `LAB/Terraform`), 9 actions in `com.sandbox.terraform`, configuration elements (SecureString values are empty, set your own) |
+| `com.sandbox.terraform_v2.1.0.package` | vRO package: 5 workflows (folder `LAB/Terraform`: Run Module, Run Configuration, Sync Provider Mirror, and the two catalog workflows Catalog Plan and Catalog Apply), 10 actions in `com.sandbox.terraform`, configuration elements (SecureString values are empty, set your own). [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fterraform-from-orchestrator%2Fcom.sandbox.terraform_v2.1.0.package) |
 | `actions/*.js` | Every action as plain JavaScript, for reading without importing |
 | `cloud-template/` | VCF Automation cloud template that builds both VMs (runner and platform), with the inputs for each and readable copies of its cloud-init scripts |
 | `platform/setup-platform.sh` | Sets up the platform VM: SeaweedFS (S3 state and logs) and Gitea (module repository). Fill in the five values at the top first |
