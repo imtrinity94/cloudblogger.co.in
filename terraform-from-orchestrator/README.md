@@ -15,6 +15,6 @@ Terraform 1.17.2 on Ubuntu 24.04, SeaweedFS 4.57 and Gitea 28.4.0 (December 2026
 | `vmapps-org_20261213.vcfapkg` | VCFA Ledger package of the VCF Automation side: the cloud template, the Plan and Apply catalog items with their forms, the content source, and the sharing and approval policies. Browse it at [VCFA Ledger](https://vcfa-ledger.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fterraform-from-orchestrator%2Fvmapps-org_20261213.vcfapkg). It is for reference: recreate the objects in your own org |
 
 Order: deploy both VMs from the cloud template → set up the platform VM → push and tag the demo stack → import the package and fill in the configuration elements →
-run `LAB - Terraform - Sync Provider Mirror` → run `LAB - Terraform - Run Module` (`plan`, then `apply-plan`, then `destroy`).
+run `LAB - Terraform - Sync Provider Mirror` → run `LAB - Terraform - Run Module` (`plan`, then `apply-plan`, then `destroy`) → optionally publish `LAB - Terraform - Catalog Plan` and `LAB - Terraform - Catalog Apply` as VCF Automation catalog items, with an approval policy on the Apply item (see the `.vcfapkg`).
 
 Not affiliated with VMware by Broadcom. Provided as is: test it in a lab first.
