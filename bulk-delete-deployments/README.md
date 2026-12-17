@@ -36,6 +36,7 @@ a dry run and a real delete of two throwaway deployments, both from the Orchestr
    add the workflow to a content source of type Automation Orchestrator Workflow, then share that source with your project in a content sharing policy.
 3. In the catalog item's custom form, paste `form/bulk-delete-deployments.css` into the form's CSS (or send it as the `styles` property of the form).
    Without it the Dual List works, but its boxes are narrow.
+4. Optional: set `delete-vms-in-bulk-256.png` as the catalog item's icon.
 
 Always start with a dry run.
 
