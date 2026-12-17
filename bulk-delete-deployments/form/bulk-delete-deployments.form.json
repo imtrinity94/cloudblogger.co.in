@@ -171,7 +171,7 @@
                                                        }
                                    },
                    "deploymentIds":  {
-                                         "label":  "Deployments to delete (move to the right box)",
+                                         "label":  "Deployments to delete (Ctrl+click or Shift+click to pick several, then move them to the right box)",
                                          "description":  "Move every deployment to delete to the right-hand box; that box is exactly what will be deleted. With All projects each entry shows name (project).",
                                          "type":  {
                                                       "dataType":  "string",

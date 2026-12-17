@@ -18,7 +18,7 @@ a dry run and a real delete of two throwaway deployments, both from the Orchestr
 
 - **Request name** (catalog only, read-only, `getRequestName`): `Bulk Delete - <date time> - Dry run|Delete`, so each request's record in Deployments has a readable name instead of `deployment_<uuid>`.
 - **Project** dropdown (`getProjectChoices`): **All projects** by default, or one project to narrow the list.
-- **Deployments to delete (move to the right box)**, a Dual List (`getDeploymentChoices`): move each deployment to delete into the right-hand box.
+- **Deployments to delete (Ctrl+click or Shift+click to pick several, then move them to the right box)**, a Dual List (`getDeploymentChoices`): move each deployment to delete into the right-hand box. Ctrl+click picks scattered entries, Shift+click a range.
   That box is exactly what will be deleted, so you can check it before you submit.
   Each entry is the deployment name, plus `(project)` when All projects is picked; the value is the deployment id. Changing the project reloads the list.
 - **Dry run** (on by default, only logs what would be deleted). **I confirm** appears, and is required, only when dry run is off.
