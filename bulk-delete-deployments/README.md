@@ -1,4 +1,4 @@
-# Bulk delete VCF Automation deployments from Orchestrator
+﻿# Bulk delete VCF Automation deployments from Orchestrator
 
 A VCF Operations Orchestrator workflow that lists the VCF Automation deployments and deletes the ones you pick, in one run.
 It works from the Orchestrator client and as a VCF Automation catalog item.
@@ -8,7 +8,7 @@ a dry run and a real delete of two throwaway deployments, both from the Orchestr
 
 | Path | What it is |
 |------|------------|
-| `LAB-Deployments-BulkDelete_v1.2.0_20261217.package` | vRO package: workflow `LAB - Deployments - Bulk Delete Deployments` (folder `LAB/Deployments`) with its input form, and 4 actions in `com.sandbox.deployments`. [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fbulk-delete-deployments%2FLAB-Deployments-BulkDelete_v1.2.0_20261217.package) |
+| `LAB-Deployments-BulkDelete_v1.2.1_20261217.package` | vRO package: workflow `LAB - Deployments - Bulk Delete Deployments` (folder `LAB/Deployments`) with its input form, and 4 actions in `com.sandbox.deployments`. [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fbulk-delete-deployments%2FLAB-Deployments-BulkDelete_v1.2.1_20261217.package) |
 | `workflow/bulk-delete-deployments.js` | The workflow's only script step, as plain JavaScript |
 | `actions/*.js` | Every action as plain JavaScript, for reading without importing |
 
@@ -42,6 +42,10 @@ Always start with a dry run.
   but VCF Automation keeps its own copy of the workflow's input list until the next data collection of the Orchestrator integration.
   Until then, catalog requests can arrive with new inputs empty. Check `GET /vro/workflows/{id}?expand=true` in VCF Automation,
   wait for it to show the new inputs, then test the catalog item.
+- **No conditional visibility in the form (1.2.1).** In VCF Automation 9.1 a vRO form field with a "show only when" condition
+  (for example `confirmDelete` shown only when `dryRun` is false) crashes the catalog request page: the browser console shows
+  `TypeError: Cannot convert undefined or null to object` in `registerConditionalContext`, and the page stays on "Loading..." with Submit disabled.
+  The same form works in the Orchestrator client. 1.2.1 shows all fields; the workflow itself still refuses a real delete without `confirmDelete`.
 - Every catalog request of an Orchestrator workflow item leaves a deployment record behind (it has no resources). Delete them when you are done testing.
 
 Not affiliated with VMware by Broadcom. Provided as is: test it in a lab first, and run a dry run before any real delete.
