@@ -8,19 +8,21 @@ a dry run and a real delete of two throwaway deployments, both from the Orchestr
 
 | Path | What it is |
 |------|------------|
-| `LAB-Deployments-BulkDelete_v1.2.1_20261217.package` | vRO package: workflow `LAB - Deployments - Bulk Delete Deployments` (folder `LAB/Deployments`) with its input form, and 4 actions in `com.sandbox.deployments`. [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fbulk-delete-deployments%2FLAB-Deployments-BulkDelete_v1.2.1_20261217.package) |
+| `Bulk-Delete-Deployments_v1.2.2_20261217.package` | vRO package: workflow `Bulk Delete Deployments` (folder `LAB/Deployments`) with its input form, and 5 actions in `com.sandbox.deployments`. [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fbulk-delete-deployments%2FBulk-Delete-Deployments_v1.2.2_20261217.package) |
 | `workflow/bulk-delete-deployments.js` | The workflow's only script step, as plain JavaScript |
 | `actions/*.js` | Every action as plain JavaScript, for reading without importing |
 
 ## How it works
 
-- **Form, page 1:** an optional **Project** dropdown (`getProjectNames`) and a **Deployments to delete** multi-select (`getDeploymentChoices`).
+- **Project** dropdown (`getProjectChoices`): **All projects** by default, or one project to narrow the list.
+- **Deployments to delete**, a dual list (`getDeploymentChoices`): move each deployment to delete to the right-hand list.
   Each entry reads `name | project | status | owner`; the value is the deployment id. Changing the project reloads the list.
-- **Form, page 2:** **Dry run** (on by default, only logs what would be deleted), **I confirm** (shown and required when dry run is off),
-  **Wait for the deletes to finish** and **Timeout (minutes)**.
+- **Dry run** (on by default, only logs what would be deleted). **I confirm** appears, and is required, only when dry run is off.
+- **Wait for the deletes to finish**, with **Timeout (minutes)** shown only while waiting is on.
 - The workflow checks every picked id against the deployments the running user can see, then submits the
   `Deployment.Delete` day-2 action for each one (`deleteDeployment`; falls back to `DELETE /deployment/api/deployments/{id}`).
   One failed delete does not stop the others. With waiting on, it polls each delete request every 10 s until it finishes or the timeout runs out.
+  It also refuses a real delete without `confirmDelete`, whatever the form shows.
 - Outputs: `deletedNames`, `failedNames` and a one-line `summary`. The run fails at the end if any delete failed.
 - All REST calls go through the VRA plug-in `Default` host with a per-user session, so the workflow lists and deletes **as the user who starts it**,
   with that user's own rights. Nothing is stored in configuration elements and there are no credentials in the package.
@@ -35,17 +37,23 @@ Always start with a dry run.
 
 ## Notes from building it
 
-- **Why a multi-select and not a datagrid.** Version 1.0.0 used a datagrid with a tick column, which works in the Orchestrator client.
+- **Why not a datagrid.** Version 1.0.0 used a datagrid with a tick column, which works in the Orchestrator client.
   As a catalog item it does not: when VCF Automation imports the form, every datagrid column becomes a list (`isMultiple: true`),
-  and the catalog can't hand the rows to the workflow. A multi-select bound to an `Array/string` input works in both places.
-- **Catalog items read a cached copy of the workflow's inputs.** After you change a workflow's inputs, re-importing the content source updates the form,
-  but VCF Automation keeps its own copy of the workflow's input list until the next data collection of the Orchestrator integration.
-  Until then, catalog requests can arrive with new inputs empty. Check `GET /vro/workflows/{id}?expand=true` in VCF Automation,
-  wait for it to show the new inputs, then test the catalog item.
-- **No conditional visibility in the form (1.2.1).** In VCF Automation 9.1 a vRO form field with a "show only when" condition
-  (for example `confirmDelete` shown only when `dryRun` is false) crashes the catalog request page: the browser console shows
-  `TypeError: Cannot convert undefined or null to object` in `registerConditionalContext`, and the page stays on "Loading..." with Submit disabled.
-  The same form works in the Orchestrator client. 1.2.1 shows all fields; the workflow itself still refuses a real delete without `confirmDelete`.
+  and the catalog can't hand the rows to the workflow. A list field bound to an `Array/string` input works in both places.
+- **No tick-box list display.** VCF Automation 9.1 has no "checkbox list" display for an array of strings.
+  `checkbox` on an array renders one single tick box, and `valuePicker` on plain strings is just a text box.
+  **Dual list** is the closest: it shows every entry at once and you move the ones you want across (1.2.2). Multi-select also works.
+- **Conditional visibility: write every case, no catch-all.** The usual vRO condition
+  `[{"equals":{"dryRun":false},"value":true},{"value":false}]` (the last entry is the "otherwise" case) crashes the VCF Automation 9.1
+  catalog request page: the console shows `TypeError: Cannot convert undefined or null to object` in `registerConditionalContext`,
+  and the page stays on "Loading..." with Submit disabled. The catch-all entry has no condition key, and the catalog page tries to read one.
+  Writing an explicit case per value works in both the catalog and the Orchestrator client:
+  `[{"equals":{"dryRun":false},"value":true},{"equals":{"dryRun":true},"value":false}]`.
+  The same applies to conditional **required** (1.2.1 dropped the conditions; 1.2.2 brings them back in this format).
+- **A non-required dropdown gets a blank first entry** in the catalog. The Project field is required with the default `*` ("All projects"), so there is no blank.
+- **Catalog items read a cached copy of the workflow.** After you change a workflow's inputs, name or version, VCF Automation keeps its own copy
+  until the next data collection of the Orchestrator integration; check `GET /vro/workflows/{id}` in VCF Automation before re-importing the content source.
+  Re-importing also switches a custom request form back to generated, so save or enable the custom form again afterwards.
 - Every catalog request of an Orchestrator workflow item leaves a deployment record behind (it has no resources). Delete them when you are done testing.
 
 Not affiliated with VMware by Broadcom. Provided as is: test it in a lab first, and run a dry run before any real delete.

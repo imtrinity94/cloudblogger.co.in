@@ -1,5 +1,5 @@
 /**
- * Workflow "LAB - Deployments - Bulk Delete Deployments" (folder LAB/Deployments), 1.2.0
+ * Workflow "Bulk Delete Deployments" (folder LAB/Deployments), 1.2.2
  * Script of its only step, "Delete selected deployments".
  *
  * Inputs:
@@ -46,7 +46,7 @@ for (var i = 0; i < ids.length; i++) {
     }
     selected.push({ id: id, name: visible[id].name, project: visible[id].project });
 }
-System.log(LOG + selected.length + " deployment(s) selected" + (projectName ? " (project filter " + projectName + ")" : ""));
+System.log(LOG + selected.length + " deployment(s) selected" + (projectName && projectName !== "*" ? " (project filter " + projectName + ")" : ""));
 for (var s = 0; s < selected.length; s++) {
     System.log(LOG + " - " + selected[s].name + " [" + selected[s].project + "] " + selected[s].id);
 }

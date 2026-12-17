@@ -1,10 +1,14 @@
 /**
- * com.sandbox.deployments/getDeploymentChoices
- * Value list of the deploymentIds multi-select: value = deployment id, label = "name | project | status | owner".
- * @param {string} projectName - optional project name filter; empty returns deployments of all projects
+ * com.sandbox.deployments/getDeploymentChoices (1.1.0)
+ * Value list of the deploymentIds field: value = deployment id, label = "name | project | status | owner".
+ * @param {string} projectName - optional project name filter; empty or "*" (the "All projects" entry) returns deployments of all projects
  * @return {Array/Properties}
  */
-var rows = System.getModule("com.sandbox.deployments").getDeploymentsGrid(projectName);
+var filter = (projectName === null || projectName === undefined) ? "" : "" + projectName;
+if (filter === "*") {
+    filter = "";
+}
+var rows = System.getModule("com.sandbox.deployments").getDeploymentsGrid(filter);
 var choices = [];
 for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
