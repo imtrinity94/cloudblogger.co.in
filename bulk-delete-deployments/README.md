@@ -10,7 +10,7 @@ a dry run and a real delete of two throwaway deployments, both from the Orchestr
 |------|------------|
 | `Bulk-Delete-Deployments_v1.2.5_20261217.package` | vRO package: workflow `Bulk Delete Deployments` (folder `LAB/Deployments`) with its input form, and 6 actions in `com.sandbox.deployments`. [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fbulk-delete-deployments%2FBulk-Delete-Deployments_v1.2.5_20261217.package) |
 | `form/bulk-delete-deployments.form.json` | The VCF Automation catalog custom form (layout and schema), including the read-only Request name field |
-| `form/bulk-delete-deployments.css` | CSS for the VCF Automation catalog custom form: big Dual List boxes labelled Available / Will be deleted |
+| `form/bulk-delete-deployments.css` | CSS for the VCF Automation catalog custom form: big Dual List boxes labelled Available / Will be deleted, taller or shorter by dragging their bottom-right corner |
 | `workflow/bulk-delete-deployments.js` | The workflow's only script step, as plain JavaScript |
 | `actions/*.js` | Every action as plain JavaScript, for reading without importing |
 

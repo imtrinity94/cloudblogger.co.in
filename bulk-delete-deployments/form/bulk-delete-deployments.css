@@ -24,7 +24,7 @@ cf-dual-list#deploymentIds .dual-list {
   width: 100%;
   position: relative;
   margin-top: 1.6rem;
-  align-items: stretch;
+  align-items: flex-start;
 }
 
 cf-dual-list#deploymentIds .dual-list::before {
@@ -48,6 +48,8 @@ cf-dual-list#deploymentIds .dual-list select {
   flex: 1 1 0;
   min-width: 0;
   height: 26rem;
+  min-height: 10rem;
+  resize: vertical;
   font-size: 0.875rem;
   padding: 0;
   border: 1px solid #8c8c8c;
