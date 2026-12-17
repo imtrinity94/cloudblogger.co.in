@@ -8,13 +8,15 @@ a dry run and a real delete of two throwaway deployments, both from the Orchestr
 
 | Path | What it is |
 |------|------------|
-| `Bulk-Delete-Deployments_v1.2.4_20261217.package` | vRO package: workflow `Bulk Delete Deployments` (folder `LAB/Deployments`) with its input form, and 5 actions in `com.sandbox.deployments`. [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fbulk-delete-deployments%2FBulk-Delete-Deployments_v1.2.4_20261217.package) |
+| `Bulk-Delete-Deployments_v1.2.5_20261217.package` | vRO package: workflow `Bulk Delete Deployments` (folder `LAB/Deployments`) with its input form, and 6 actions in `com.sandbox.deployments`. [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fbulk-delete-deployments%2FBulk-Delete-Deployments_v1.2.5_20261217.package) |
+| `form/bulk-delete-deployments.form.json` | The VCF Automation catalog custom form (layout and schema), including the read-only Request name field |
 | `form/bulk-delete-deployments.css` | CSS for the VCF Automation catalog custom form: big Dual List boxes labelled Available / Will be deleted |
 | `workflow/bulk-delete-deployments.js` | The workflow's only script step, as plain JavaScript |
 | `actions/*.js` | Every action as plain JavaScript, for reading without importing |
 
 ## How it works
 
+- **Request name** (catalog only, read-only, `getRequestName`): `Bulk Delete - <date time> - Dry run|Delete`, so each request's record in Deployments has a readable name instead of `deployment_<uuid>`.
 - **Project** dropdown (`getProjectChoices`): **All projects** by default, or one project to narrow the list.
 - **Deployments to delete (move to the right box)**, a Dual List (`getDeploymentChoices`): move each deployment to delete into the right-hand box.
   That box is exactly what will be deleted, so you can check it before you submit.
@@ -36,6 +38,7 @@ a dry run and a real delete of two throwaway deployments, both from the Orchestr
    add the workflow to a content source of type Automation Orchestrator Workflow, then share that source with your project in a content sharing policy.
 3. In the catalog item's custom form, paste `form/bulk-delete-deployments.css` into the form's CSS (or send it as the `styles` property of the form).
    Without it the Dual List works, but its boxes are narrow.
+   `form/bulk-delete-deployments.form.json` is the whole custom form, if you'd rather paste it than build it (it adds the Request name field).
 4. Optional: set `delete-vms-in-bulk-256.png` as the catalog item's icon.
 
 Always start with a dry run.
@@ -67,6 +70,8 @@ Always start with a dry run.
 - **Catalog items read a cached copy of the workflow.** After you change a workflow's inputs, name or version, VCF Automation keeps its own copy
   until the next data collection of the Orchestrator integration; check `GET /vro/workflows/{id}` in VCF Automation before re-importing the content source.
   Re-importing also switches a custom request form back to generated, so save or enable the custom form again afterwards.
-- Every catalog request of an Orchestrator workflow item leaves a deployment record behind (it has no resources). Delete them when you are done testing.
+- Every catalog request of an Orchestrator workflow item leaves a deployment record behind (it has no resources). Without a name it is called `deployment_<uuid>`.
+  1.2.5 gives the custom form's built-in `deploymentName` field a computed value from `getRequestName` (date, time to the second, and Dry run or Delete), read-only.
+  Delete the records when you no longer need them.
 
 Not affiliated with VMware by Broadcom. Provided as is: test it in a lab first, and run a dry run before any real delete.

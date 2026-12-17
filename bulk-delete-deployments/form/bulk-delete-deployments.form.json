@@ -1,0 +1,256 @@
+{
+    "layout":  {
+                   "pages":  [
+                                 {
+                                     "id":  "page_general",
+                                     "title":  "General",
+                                     "sections":  [
+                                                      {
+                                                          "id":  "section_deploymentName",
+                                                          "fields":  [
+                                                                         {
+                                                                             "id":  "deploymentName",
+                                                                             "display":  "textField",
+                                                                             "state":  {
+                                                                                           "visible":  true,
+                                                                                           "read-only":  true
+                                                                                       }
+                                                                         }
+                                                                     ]
+                                                      },
+                                                      {
+                                                          "id":  "section_projectName",
+                                                          "fields":  [
+                                                                         {
+                                                                             "id":  "projectName",
+                                                                             "display":  "dropDown",
+                                                                             "state":  {
+                                                                                           "visible":  true,
+                                                                                           "read-only":  false
+                                                                                       }
+                                                                         }
+                                                                     ]
+                                                      },
+                                                      {
+                                                          "id":  "section_deploymentIds",
+                                                          "fields":  [
+                                                                         {
+                                                                             "id":  "deploymentIds",
+                                                                             "display":  "dualList",
+                                                                             "state":  {
+                                                                                           "visible":  true,
+                                                                                           "read-only":  false
+                                                                                       }
+                                                                         }
+                                                                     ]
+                                                      },
+                                                      {
+                                                          "id":  "section_dryRun",
+                                                          "fields":  [
+                                                                         {
+                                                                             "id":  "dryRun",
+                                                                             "display":  "checkbox",
+                                                                             "state":  {
+                                                                                           "visible":  true,
+                                                                                           "read-only":  false
+                                                                                       }
+                                                                         }
+                                                                     ]
+                                                      },
+                                                      {
+                                                          "id":  "section_confirmDelete",
+                                                          "fields":  [
+                                                                         {
+                                                                             "id":  "confirmDelete",
+                                                                             "display":  "checkbox",
+                                                                             "state":  {
+                                                                                           "visible":  [
+                                                                                                           {
+                                                                                                               "equals":  {
+                                                                                                                              "dryRun":  false
+                                                                                                                          },
+                                                                                                               "value":  true
+                                                                                                           },
+                                                                                                           {
+                                                                                                               "equals":  {
+                                                                                                                              "dryRun":  true
+                                                                                                                          },
+                                                                                                               "value":  false
+                                                                                                           }
+                                                                                                       ],
+                                                                                           "read-only":  false
+                                                                                       }
+                                                                         }
+                                                                     ]
+                                                      },
+                                                      {
+                                                          "id":  "section_waitForCompletion",
+                                                          "fields":  [
+                                                                         {
+                                                                             "id":  "waitForCompletion",
+                                                                             "display":  "checkbox",
+                                                                             "state":  {
+                                                                                           "visible":  true,
+                                                                                           "read-only":  false
+                                                                                       }
+                                                                         }
+                                                                     ]
+                                                      },
+                                                      {
+                                                          "id":  "section_timeoutMin",
+                                                          "fields":  [
+                                                                         {
+                                                                             "id":  "timeoutMin",
+                                                                             "display":  "decimalField",
+                                                                             "state":  {
+                                                                                           "visible":  [
+                                                                                                           {
+                                                                                                               "equals":  {
+                                                                                                                              "waitForCompletion":  true
+                                                                                                                          },
+                                                                                                               "value":  true
+                                                                                                           },
+                                                                                                           {
+                                                                                                               "equals":  {
+                                                                                                                              "waitForCompletion":  false
+                                                                                                                          },
+                                                                                                               "value":  false
+                                                                                                           }
+                                                                                                       ],
+                                                                                           "read-only":  false
+                                                                                       }
+                                                                         }
+                                                                     ]
+                                                      }
+                                                  ]
+                                 }
+                             ]
+               },
+    "schema":  {
+                   "deploymentName":  {
+                                          "label":  "Request name",
+                                          "description":  "Name of this request\u0027s record in Deployments: Bulk Delete, the time (UTC) and Dry run or Delete.",
+                                          "type":  {
+                                                       "dataType":  "string",
+                                                       "isMultiple":  false
+                                                   },
+                                          "default":  {
+                                                          "id":  "com.sandbox.deployments/getRequestName",
+                                                          "type":  "scriptAction",
+                                                          "parameters":  [
+                                                                             {
+                                                                                 "$type":  {
+                                                                                               "dataType":  "boolean",
+                                                                                               "isMultiple":  false
+                                                                                           },
+                                                                                 "dryRun":  "dryRun"
+                                                                             }
+                                                                         ]
+                                                      },
+                                          "constraints":  {
+                                                              "required":  true
+                                                          }
+                                      },
+                   "projectName":  {
+                                       "label":  "Project",
+                                       "description":  "Only list deployments of this project; All projects lists every deployment you can see",
+                                       "type":  {
+                                                    "dataType":  "string",
+                                                    "isMultiple":  false
+                                                },
+                                       "default":  "*",
+                                       "valueList":  {
+                                                         "id":  "com.sandbox.deployments/getProjectChoices",
+                                                         "type":  "scriptAction",
+                                                         "parameters":  [
+
+                                                                        ]
+                                                     },
+                                       "constraints":  {
+                                                           "required":  true
+                                                       }
+                                   },
+                   "deploymentIds":  {
+                                         "label":  "Deployments to delete (move to the right box)",
+                                         "description":  "Move every deployment to delete to the right-hand box; that box is exactly what will be deleted. With All projects each entry shows name (project).",
+                                         "type":  {
+                                                      "dataType":  "string",
+                                                      "isMultiple":  true
+                                                  },
+                                         "valueList":  {
+                                                           "id":  "com.sandbox.deployments/getDeploymentChoices",
+                                                           "type":  "scriptAction",
+                                                           "parameters":  [
+                                                                              {
+                                                                                  "$type":  {
+                                                                                                "dataType":  "string",
+                                                                                                "isMultiple":  false
+                                                                                            },
+                                                                                  "projectName":  "projectName"
+                                                                              }
+                                                                          ],
+                                                           "isPageable":  false
+                                                       },
+                                         "constraints":  {
+                                                             "required":  true
+                                                         }
+                                     },
+                   "dryRun":  {
+                                  "label":  "Dry run (only log, delete nothing)",
+                                  "type":  {
+                                               "dataType":  "boolean",
+                                               "isMultiple":  false
+                                           },
+                                  "default":  true
+                              },
+                   "confirmDelete":  {
+                                         "label":  "I confirm the selected deployments will be deleted",
+                                         "type":  {
+                                                      "dataType":  "boolean",
+                                                      "isMultiple":  false
+                                                  },
+                                         "default":  false,
+                                         "constraints":  {
+                                                             "required":  [
+                                                                              {
+                                                                                  "equals":  {
+                                                                                                 "dryRun":  false
+                                                                                             },
+                                                                                  "value":  true
+                                                                              },
+                                                                              {
+                                                                                  "equals":  {
+                                                                                                 "dryRun":  true
+                                                                                             },
+                                                                                  "value":  false
+                                                                              }
+                                                                          ]
+                                                         }
+                                     },
+                   "waitForCompletion":  {
+                                             "label":  "Wait for the deletes to finish",
+                                             "type":  {
+                                                          "dataType":  "boolean",
+                                                          "isMultiple":  false
+                                                      },
+                                             "default":  true
+                                         },
+                   "timeoutMin":  {
+                                      "label":  "Timeout (minutes)",
+                                      "type":  {
+                                                   "dataType":  "decimal",
+                                                   "isMultiple":  false
+                                               },
+                                      "default":  30,
+                                      "constraints":  {
+                                                          "min-value":  1,
+                                                          "max-value":  240
+                                                      }
+                                  }
+               },
+    "options":  {
+                    "externalValidations":  [
+
+                                            ]
+                }
+}
