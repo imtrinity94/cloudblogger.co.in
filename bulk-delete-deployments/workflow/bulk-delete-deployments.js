@@ -1,5 +1,5 @@
-/**
- * Workflow "Bulk Delete Deployments" (folder LAB/Deployments), 1.2.2
+﻿/**
+ * Workflow "Bulk Delete Deployments" (folder LAB/Deployments), 1.2.3
  * Script of its only step, "Delete selected deployments".
  *
  * Inputs:

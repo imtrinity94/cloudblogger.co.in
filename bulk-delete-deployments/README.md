@@ -1,4 +1,4 @@
-﻿# Bulk delete VCF Automation deployments from Orchestrator
+# Bulk delete VCF Automation deployments from Orchestrator
 
 A VCF Operations Orchestrator workflow that lists the VCF Automation deployments and deletes the ones you pick, in one run.
 It works from the Orchestrator client and as a VCF Automation catalog item.
@@ -8,15 +8,15 @@ a dry run and a real delete of two throwaway deployments, both from the Orchestr
 
 | Path | What it is |
 |------|------------|
-| `Bulk-Delete-Deployments_v1.2.2_20261217.package` | vRO package: workflow `Bulk Delete Deployments` (folder `LAB/Deployments`) with its input form, and 5 actions in `com.sandbox.deployments`. [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fbulk-delete-deployments%2FBulk-Delete-Deployments_v1.2.2_20261217.package) |
+| `Bulk-Delete-Deployments_v1.2.3_20261217.package` | vRO package: workflow `Bulk Delete Deployments` (folder `LAB/Deployments`) with its input form, and 5 actions in `com.sandbox.deployments`. [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fbulk-delete-deployments%2FBulk-Delete-Deployments_v1.2.3_20261217.package) |
 | `workflow/bulk-delete-deployments.js` | The workflow's only script step, as plain JavaScript |
 | `actions/*.js` | Every action as plain JavaScript, for reading without importing |
 
 ## How it works
 
 - **Project** dropdown (`getProjectChoices`): **All projects** by default, or one project to narrow the list.
-- **Deployments to delete**, a dual list (`getDeploymentChoices`): move each deployment to delete to the right-hand list.
-  Each entry reads `name | project | status | owner`; the value is the deployment id. Changing the project reloads the list.
+- **Deployments to delete**, a multi-select (`getDeploymentChoices`): Ctrl or Cmd + click to pick more than one.
+  Each entry is the deployment name, plus `(project)` when All projects is picked; the value is the deployment id. Changing the project reloads the list.
 - **Dry run** (on by default, only logs what would be deleted). **I confirm** appears, and is required, only when dry run is off.
 - **Wait for the deletes to finish**, with **Timeout (minutes)** shown only while waiting is on.
 - The workflow checks every picked id against the deployments the running user can see, then submits the
@@ -42,7 +42,8 @@ Always start with a dry run.
   and the catalog can't hand the rows to the workflow. A list field bound to an `Array/string` input works in both places.
 - **No tick-box list display.** VCF Automation 9.1 has no "checkbox list" display for an array of strings.
   `checkbox` on an array renders one single tick box, and `valuePicker` on plain strings is just a text box.
-  **Dual list** is the closest: it shows every entry at once and you move the ones you want across (1.2.2). Multi-select also works.
+  **Dual list** shows every entry at once and you move the ones you want across, but its two boxes are narrow (about 22 characters)
+  and there is no width, height or resize setting, so long names are cut off. 1.2.2 used it; 1.2.3 went back to a multi-select with short labels.
 - **Conditional visibility: write every case, no catch-all.** The usual vRO condition
   `[{"equals":{"dryRun":false},"value":true},{"value":false}]` (the last entry is the "otherwise" case) crashes the VCF Automation 9.1
   catalog request page: the console shows `TypeError: Cannot convert undefined or null to object` in `registerConditionalContext`,
