@@ -1,10 +1,10 @@
-﻿/**
- * Workflow "Bulk Delete Deployments" (folder LAB/Deployments), 1.2.3
+/**
+ * Workflow "Bulk Delete Deployments" (folder LAB/Deployments), 1.2.4
  * Script of its only step, "Delete selected deployments".
  *
  * Inputs:
  *   projectName       string        optional project filter for the deployment list (form only)
- *   deploymentIds     Array/string  ids picked in the multi-select (value list com.sandbox.deployments/getDeploymentChoices)
+ *   deploymentIds     Array/string  ids moved to the right box of the Dual List (value list com.sandbox.deployments/getDeploymentChoices)
  *   dryRun            boolean       default true: only log what would be deleted
  *   confirmDelete     boolean       default false: must be true for a real delete
  *   waitForCompletion boolean       default true: poll the delete requests until they finish

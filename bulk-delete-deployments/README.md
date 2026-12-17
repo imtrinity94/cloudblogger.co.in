@@ -8,14 +8,16 @@ a dry run and a real delete of two throwaway deployments, both from the Orchestr
 
 | Path | What it is |
 |------|------------|
-| `Bulk-Delete-Deployments_v1.2.3_20261217.package` | vRO package: workflow `Bulk Delete Deployments` (folder `LAB/Deployments`) with its input form, and 5 actions in `com.sandbox.deployments`. [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fbulk-delete-deployments%2FBulk-Delete-Deployments_v1.2.3_20261217.package) |
+| `Bulk-Delete-Deployments_v1.2.4_20261217.package` | vRO package: workflow `Bulk Delete Deployments` (folder `LAB/Deployments`) with its input form, and 5 actions in `com.sandbox.deployments`. [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fbulk-delete-deployments%2FBulk-Delete-Deployments_v1.2.4_20261217.package) |
+| `form/bulk-delete-deployments.css` | CSS for the VCF Automation catalog custom form: big Dual List boxes labelled Available / Will be deleted |
 | `workflow/bulk-delete-deployments.js` | The workflow's only script step, as plain JavaScript |
 | `actions/*.js` | Every action as plain JavaScript, for reading without importing |
 
 ## How it works
 
 - **Project** dropdown (`getProjectChoices`): **All projects** by default, or one project to narrow the list.
-- **Deployments to delete**, a multi-select (`getDeploymentChoices`): Ctrl or Cmd + click to pick more than one.
+- **Deployments to delete (move to the right box)**, a Dual List (`getDeploymentChoices`): move each deployment to delete into the right-hand box.
+  That box is exactly what will be deleted, so you can check it before you submit.
   Each entry is the deployment name, plus `(project)` when All projects is picked; the value is the deployment id. Changing the project reloads the list.
 - **Dry run** (on by default, only logs what would be deleted). **I confirm** appears, and is required, only when dry run is off.
 - **Wait for the deletes to finish**, with **Timeout (minutes)** shown only while waiting is on.
@@ -32,6 +34,8 @@ a dry run and a real delete of two throwaway deployments, both from the Orchestr
 1. Import the package into Orchestrator (the embedded one in VCF Automation, or an external one with the VRA plug-in `Default` host set to per-user session).
 2. Run the workflow from the Orchestrator client, or publish it in VCF Automation:
    add the workflow to a content source of type Automation Orchestrator Workflow, then share that source with your project in a content sharing policy.
+3. In the catalog item's custom form, paste `form/bulk-delete-deployments.css` into the form's CSS (or send it as the `styles` property of the form).
+   Without it the Dual List works, but its boxes are narrow.
 
 Always start with a dry run.
 
@@ -42,8 +46,15 @@ Always start with a dry run.
   and the catalog can't hand the rows to the workflow. A list field bound to an `Array/string` input works in both places.
 - **No tick-box list display.** VCF Automation 9.1 has no "checkbox list" display for an array of strings.
   `checkbox` on an array renders one single tick box, and `valuePicker` on plain strings is just a text box.
-  **Dual list** shows every entry at once and you move the ones you want across, but its two boxes are narrow (about 22 characters)
-  and there is no width, height or resize setting, so long names are cut off. 1.2.2 used it; 1.2.3 went back to a multi-select with short labels.
+  **Dual list** shows every entry at once and you move the ones you want across. Out of the box its two boxes are narrow (about 22 characters)
+  and the field has no width or height setting. 1.2.2 used it, 1.2.3 went back to a multi-select with short labels.
+- **Why the Dual List came back (1.2.4).** In a multi-select a plain click replaces the selection and Ctrl+click adds to it,
+  so it is easy to submit with one more entry selected than you meant, and nothing on screen lists the selection on its own.
+  With a Dual List the right-hand box is the delete list. The catalog custom form's own CSS (`styles`) fixes the size:
+  `form/bulk-delete-deployments.css` makes the field full width with two equal boxes about 26 rows tall,
+  labels them "Available" and "Will be deleted" (red border), and adds zebra rows, hover and a selected-row highlight.
+  The custom form adds `cf-renderer-main` in front of each selector, and the field's host element (`cf-dual-list#deploymentIds`)
+  needs `!important` on its width to get past the form grid.
 - **Conditional visibility: write every case, no catch-all.** The usual vRO condition
   `[{"equals":{"dryRun":false},"value":true},{"value":false}]` (the last entry is the "otherwise" case) crashes the VCF Automation 9.1
   catalog request page: the console shows `TypeError: Cannot convert undefined or null to object` in `registerConditionalContext`,

@@ -1,0 +1,83 @@
+/* Bulk Delete Deployments 1.2.4 - CSS of the VCF Automation catalog custom form.
+   Paste it into the custom form designer (Styles), or send it as the form's "styles" property.
+   Makes both Dual List boxes wide and tall, labels them Available / Will be deleted,
+   and adds zebra rows, hover and a clear selected-row highlight. */
+
+cf-dual-list#deploymentIds {
+  display: block;
+  flex: 0 0 auto !important;
+  width: 1000px !important;
+  max-width: calc(100vw - 480px) !important;
+}
+
+cf-dual-list#deploymentIds .cf-form-grid {
+  flex-wrap: wrap;
+}
+
+cf-dual-list#deploymentIds .cf-form-grid > div {
+  flex: 0 0 100%;
+  max-width: 100%;
+}
+
+cf-dual-list#deploymentIds .dual-list {
+  display: flex;
+  width: 100%;
+  position: relative;
+  margin-top: 1.6rem;
+  align-items: stretch;
+}
+
+cf-dual-list#deploymentIds .dual-list::before {
+  content: "Available";
+  position: absolute;
+  top: -1.5rem;
+  left: 0;
+  font-weight: 600;
+}
+
+cf-dual-list#deploymentIds .dual-list::after {
+  content: "Will be deleted";
+  position: absolute;
+  top: -1.5rem;
+  left: calc(50% + 1.5rem);
+  font-weight: 600;
+  color: #c92100;
+}
+
+cf-dual-list#deploymentIds .dual-list select {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 26rem;
+  font-size: 0.875rem;
+  padding: 0;
+  border: 1px solid #8c8c8c;
+  border-radius: 4px;
+}
+
+cf-dual-list#deploymentIds .dual-list .btn-group-vertical {
+  align-self: center;
+  margin: 0 0.5rem;
+}
+
+cf-dual-list#deploymentIds select#input_deploymentIds {
+  border: 2px solid #c92100;
+}
+
+cf-dual-list#deploymentIds .dual-list option {
+  padding: 0.35rem 0.6rem;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+cf-dual-list#deploymentIds .dual-list option:nth-child(even) {
+  background-color: rgba(0, 0, 0, 0.04);
+}
+
+cf-dual-list#deploymentIds .dual-list option:hover {
+  background-color: rgba(0, 114, 163, 0.15);
+}
+
+cf-dual-list#deploymentIds .dual-list option:checked {
+  background: #0072a3 linear-gradient(#0072a3, #0072a3);
+  color: #ffffff;
+  font-weight: 600;
+}
