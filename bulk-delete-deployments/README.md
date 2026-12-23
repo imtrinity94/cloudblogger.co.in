@@ -8,7 +8,7 @@ a dry run and a real delete of two throwaway deployments, both from the Orchestr
 
 | Path | What it is |
 |------|------------|
-| `Bulk-Delete-Deployments_v1.2.5_20261217.package` | vRO package: workflow `Bulk Delete Deployments` (folder `LAB/Deployments`) with its input form, and 6 actions in `com.sandbox.deployments`. [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fbulk-delete-deployments%2FBulk-Delete-Deployments_v1.2.5_20261217.package) |
+| `Bulk-Delete-Deployments_v1.2.6_20261223.package` | vRO package: workflow `Bulk Delete Deployments` (folder `LAB/Deployments`) with its input form, and 6 actions in `com.sandbox.deployments`. [Peek inside in vRO Peekage](https://vro-peekage.vercel.app/?url=https%3A%2F%2Fgithub.com%2Fimtrinity94%2Fcloudblogger.co.in%2Fblob%2Fmain%2Fbulk-delete-deployments%2FBulk-Delete-Deployments_v1.2.6_20261223.package) |
 | `form/bulk-delete-deployments.form.json` | The VCF Automation catalog custom form (layout and schema), including the read-only Request name field |
 | `form/bulk-delete-deployments.css` | CSS for the VCF Automation catalog custom form: big Dual List boxes labelled Available / Will be deleted, taller or shorter by dragging their bottom-right corner |
 | `workflow/bulk-delete-deployments.js` | The workflow's only script step, as plain JavaScript |
@@ -17,7 +17,7 @@ a dry run and a real delete of two throwaway deployments, both from the Orchestr
 ## How it works
 
 - **Request name** (catalog only, read-only, `getRequestName`): `Bulk Delete - <date time> - Dry run|Delete`, so each request's record in Deployments has a readable name instead of `deployment_<uuid>`.
-- **Project** dropdown (`getProjectChoices`): **All projects** by default, or one project to narrow the list.
+- **Show deployments from project** dropdown (`getProjectChoices`): **All projects** by default, or one project to narrow the list. It only filters the list; it is not the project the request is recorded under (1.2.6 renamed it from "Project" for that reason).
 - **Deployments to delete (Ctrl+click or Shift+click to pick several, then move them to the right box)**, a Dual List (`getDeploymentChoices`): move each deployment to delete into the right-hand box. Ctrl+click picks scattered entries, Shift+click a range.
   That box is exactly what will be deleted, so you can check it before you submit.
   Each entry is the deployment name, plus `(project)` when All projects is picked; the value is the deployment id. Changing the project reloads the list.
@@ -66,10 +66,11 @@ Always start with a dry run.
   Writing an explicit case per value works in both the catalog and the Orchestrator client:
   `[{"equals":{"dryRun":false},"value":true},{"equals":{"dryRun":true},"value":false}]`.
   The same applies to conditional **required** (1.2.1 dropped the conditions; 1.2.2 brings them back in this format).
-- **A non-required dropdown gets a blank first entry** in the catalog. The Project field is required with the default `*` ("All projects"), so there is no blank.
+- **A non-required dropdown gets a blank first entry** in the catalog. The Show deployments from project field is required with the default `*` ("All projects"), so there is no blank.
 - **Catalog items read a cached copy of the workflow.** After you change a workflow's inputs, name or version, VCF Automation keeps its own copy
   until the next data collection of the Orchestrator integration; check `GET /vro/workflows/{id}` in VCF Automation before re-importing the content source.
-  Re-importing also switches a custom request form back to generated, so save or enable the custom form again afterwards.
+  Re-importing also switches the custom request form off and puts the Orchestrator form back in its place, so enable the custom form again afterwards (Customize form > Enable > Save).
+  With the custom form off, the catalog shows its own **Deployment Name** (empty) and **Project** fields next to the workflow's inputs and the Dual List loses its CSS.
 - Every catalog request of an Orchestrator workflow item leaves a deployment record behind (it has no resources). Without a name it is called `deployment_<uuid>`.
   1.2.5 gives the custom form's built-in `deploymentName` field a computed value from `getRequestName` (date, time to the second, and Dry run or Delete), read-only.
   Delete the records when you no longer need them.

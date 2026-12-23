@@ -152,8 +152,8 @@
                                                           }
                                       },
                    "projectName":  {
-                                       "label":  "Project",
-                                       "description":  "Only list deployments of this project; All projects lists every deployment you can see",
+                                       "label":  "Show deployments from project",
+                                       "description":  "Filters the list below only. All projects lists every deployment you can see. The request itself is recorded under the catalog's own Project field.",
                                        "type":  {
                                                     "dataType":  "string",
                                                     "isMultiple":  false
