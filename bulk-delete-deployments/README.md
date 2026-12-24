@@ -72,6 +72,9 @@ Always start with a dry run.
   Every re-import (even with nothing changed) switches the custom request form off and puts the Orchestrator form back in its place, CSS included,
   and VCF Automation also re-imports the source by itself (as `system-user`, seen a few times a day in my lab). Enable the custom form again afterwards
   (Customize form > Enable > Save, or POST `form/bulk-delete-deployments.form.json` and the CSS to `/form-service/api/forms` with `status: on`).
+  In my lab a small scheduled workflow does that for me every 15 minutes: it reads the form from /form-service/api/forms/{id} and, if it is off,
+  POSTs the saved form body (form JSON, CSS, status: on, kept in a resource element) back. The schedule runs as the user who created it,
+  so that user needs rights to edit catalog custom forms.
   With the custom form off, the catalog shows its own **Deployment Name** (empty) and **Project** fields next to the workflow's inputs and the Dual List loses its CSS.
 - Every catalog request of an Orchestrator workflow item leaves a deployment record behind (it has no resources). Without a name it is called `deployment_<uuid>`.
   1.2.5 gives the custom form's built-in `deploymentName` field a computed value from `getRequestName` (date, time to the second, and Dry run or Delete), read-only.
