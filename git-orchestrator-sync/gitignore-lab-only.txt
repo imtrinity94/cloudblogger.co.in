@@ -1,0 +1,20 @@
+# Ignore everything Orchestrator tracks...
+/*
+!/.gitignore
+!/README.md
+
+# ...then open only the path to the lab workflows...
+!/Workflows/
+/Workflows/*
+!/Workflows/LAB/
+/Workflows/LAB/*
+!/Workflows/LAB/Git/
+
+# ...and the path to the lab actions
+!/Actions/
+/Actions/*
+!/Actions/com/
+/Actions/com/*
+!/Actions/com/sandbox/
+/Actions/com/sandbox/*
+!/Actions/com/sandbox/git/
