@@ -69,7 +69,9 @@ Always start with a dry run.
 - **A non-required dropdown gets a blank first entry** in the catalog. The Show deployments from project field is required with the default `*` ("All projects"), so there is no blank.
 - **Catalog items read a cached copy of the workflow.** After you change a workflow's inputs, name or version, VCF Automation keeps its own copy
   until the next data collection of the Orchestrator integration; check `GET /vro/workflows/{id}` in VCF Automation before re-importing the content source.
-  Re-importing also switches the custom request form off and puts the Orchestrator form back in its place, so enable the custom form again afterwards (Customize form > Enable > Save).
+  Every re-import (even with nothing changed) switches the custom request form off and puts the Orchestrator form back in its place, CSS included,
+  and VCF Automation also re-imports the source by itself (as `system-user`, seen a few times a day in my lab). Enable the custom form again afterwards
+  (Customize form > Enable > Save, or POST `form/bulk-delete-deployments.form.json` and the CSS to `/form-service/api/forms` with `status: on`).
   With the custom form off, the catalog shows its own **Deployment Name** (empty) and **Project** fields next to the workflow's inputs and the Dual List loses its CSS.
 - Every catalog request of an Orchestrator workflow item leaves a deployment record behind (it has no resources). Without a name it is called `deployment_<uuid>`.
   1.2.5 gives the custom form's built-in `deploymentName` field a computed value from `getRequestName` (date, time to the second, and Dry run or Delete), read-only.
