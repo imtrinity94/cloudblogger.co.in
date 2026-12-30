@@ -8,7 +8,7 @@ Companion to the cloudblogger.co.in post [Edit text-based Resource Elements On-T
 
 ## What's inside
 
-Package: `in.co.cloudblogger.editresourceelementonthego_v1.2.0_20261120.package`
+Package: `in.co.cloudblogger.editresourceelementonthego_v1.2.2_20261230.package`
 
 ### Workflow: `Edit Resource Element On-The-Go` (folder `CB`)
 
@@ -23,7 +23,7 @@ Package: `in.co.cloudblogger.editresourceelementonthego_v1.2.0_20261120.package`
 
 | Action | Returns | What it does |
 | --- | --- | --- |
-| `commitResourceElementContent` | void | Saves the content through the vRO REST API so it lands in version history, optionally sets the version, keeps the description and MIME type. Falls back to the scripting API when it can't use REST (see below) |
+| `commitResourceElementContent` | void | Saves the content through the vRO REST API so it lands in version history, optionally sets the MIME type and version, keeps the description. Falls back to the scripting API when it can't use REST (see below) |
 | `getResourceElementContent` | string | Current content, used to prefill the form |
 | `getResourceElementMimeType` | string | Current MIME type, used to prefill the form |
 
@@ -43,7 +43,7 @@ From a real run on VCF Automation 9.1.1: `lab-vm-settings.yaml` saved at 1.0.0 w
 
 ## How saving works
 
-1. **Default vRA host found** (Orchestrator embedded in VCF Automation or Aria Automation): the action calls Orchestrator's own REST API through the vRA plug-in's Default host, which handles the login (as the user running the workflow) and the certificate. `POST /vco/api/resources/{id}` uploads the content and creates a version history commit; `PUT /vco/api/resources/{id}` then sets the version and puts the description and MIME type back.
+1. **Default vRA host found** (Orchestrator embedded in VCF Automation or Aria Automation): the action calls Orchestrator's own REST API through the vRA plug-in's Default host, which handles the login (as the user running the workflow) and the certificate. `POST /vco/api/resources/{id}` uploads the content and creates a version history commit. The action then sets the MIME type with `resourceElement.mimeType`, and `PUT /vco/api/resources/{id}` sets the version and puts the description back.
 2. **No default vRA host, or the REST call fails** (for example a standalone Orchestrator whose vRA host points to a different instance): it falls back to the scripting API, `setContentFromMimeAttachment`. The content is saved, but the save does not appear in version history and the version is not changed. The run log shows a warning saying so.
 
 Why REST: a scripting API update changes the content but creates no version history entry, and `saveToVersionRepository()` is deprecated and no longer functional (Orchestrator logs exactly that on 9.1.1).
@@ -59,12 +59,15 @@ System.getModule("in.co.cloudblogger.resource")
 
 ## Tested on
 
-VCF Operations Orchestrator 9.1.1 (build 25643527) embedded in VCF Automation 9.1.1: REST path with and without a version bump, and both fallback paths (no default host, REST failure). Should also work on the Orchestrator embedded in Aria Automation 8.x.
+Version 1.2.2: VCF Operations Orchestrator 9.1.2 (build 25907470) embedded in VCF Automation: changing the MIME type on `.ps1`, `.sh`, `.json`, `.xml`, `.yaml`, `.txt` and extensionless elements, keeping it when the field is empty, non-ASCII content, and both fallback paths. The version history entries were checked on 9.1.1 with version 1.2.0; the REST calls that create them are the same.
+
+Version 1.2.0: VCF Operations Orchestrator 9.1.1 (build 25643527) embedded in VCF Automation 9.1.1: REST path with and without a version bump, and both fallback paths (no default host, REST failure). Should also work on the Orchestrator embedded in Aria Automation 8.x.
 
 ## Notes
 
 - `resourceElement.id` is undefined in scripting, so the action uses `System.getObjectId(resourceElement)`.
 - The metadata `PUT` needs `category-id` and `mime-type` in the body, otherwise it fails with "The target folder does not exist".
-- Orchestrator stores `text/yaml` as `application/x-yaml`; that's expected.
+- The REST upload ignores the `Content-Type` you send for the file and picks the MIME type from the file name: `.ps1` becomes `application/octet-stream`, `.yaml` becomes `application/x-yaml`. The metadata `PUT` can't change it. Setting `resourceElement.mimeType` after the upload does. (The screenshots are from 1.2.0, so they show `application/x-yaml`.)
+- The upload request needs `charset=UTF-8` in its `Content-Type` header. Without it, characters such as `é` or `₹` are damaged.
 - Each REST save creates two commits: one for the content, one for the metadata.
 - Disclaimer: provided as is, without warranty. Test in a lab before using in production.

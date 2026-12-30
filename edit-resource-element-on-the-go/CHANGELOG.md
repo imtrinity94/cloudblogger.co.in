@@ -2,6 +2,15 @@
 
 All changes to Edit Resource Element On-The-Go, newest first.
 
+## 1.2.2 (2026-12-30)
+
+- Fixed: non-ASCII characters in the content (for example `é`, `₹`, `日本`) were damaged by the REST save. The upload is now sent as UTF-8. **This affects 1.1.0 and 1.2.0: if you saved such content with them, check it and save it again.**
+- Fixed: the MIME type could not be changed. The REST upload ignores the type it is given and picks one from the file name, so a `.ps1` always went back to `application/octet-stream`. The action now sets the MIME type after the upload.
+- The run log now shows the version and MIME type that are really stored, read back after the save, and warns if the MIME type differs from the one you asked for.
+- `text/yaml` now stays `text/yaml` instead of becoming `application/x-yaml`.
+- Only `commitResourceElementContent` changed. The workflow (1.1.1) and its form are the same.
+- Tested on the Orchestrator 9.1.2 embedded in VCF Automation.
+
 ## 1.2.0 (2026-11-20)
 
 - `commitResourceElementContent` 1.2.0: falls back to the scripting API (`setContentFromMimeAttachment`) when there is no default vRA host in the vRA plug-in, or when the REST save fails (for example a standalone Orchestrator whose vRA host points to a different instance). The content is still saved; a warning in the run log says the save won't appear in version history and the version is not changed.
