@@ -51,7 +51,9 @@ Why REST: a scripting API update changes the content but creates no version hist
 
 ## Previous and updated content in the log
 
-Every save prints the content before and after the change with `System.debug`, on both save paths. The updated content is read back from Orchestrator, so it shows what is really stored. These are debug lines, so include debug messages when you read the run log (over the REST API: `GET .../executions/{id}/syslogs?conditions=severity=debug`).
+Every save prints the content before and after the change with `System.debug`, on both save paths. The updated content is read back from Orchestrator, so it shows what is really stored. These are debug lines, so set **Severity** to **DEBUG** in the **Logs** tab (over the REST API: `GET .../executions/{id}/syslogs?conditions=severity=debug`).
+
+![Logs tab with Severity DEBUG, previous and updated content highlighted](screenshots/06-debug-log-content.png)
 
 **The full content goes into the run log.** If your resource elements hold passwords or keys, remove the `debugStoredContent(...)` calls from `commitResourceElementContent`.
 
