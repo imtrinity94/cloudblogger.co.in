@@ -32,13 +32,13 @@ The `actions/` folder has every script as a plain `.js` file, and `workflows/` h
 
 ## Screenshots
 
-From a real run on VCF Automation 9.1.1: `lab-vm-settings.yaml` saved at 1.0.0 with `flavor: large`, then changed to `flavor: small` at 1.0.1. The screenshots are from package 1.2.0, where the version field was still empty by default and labelled **New Version (optional, x.y.z)**.
+From real runs: `lab-vm-settings.yaml` saved at 1.0.0 with `flavor: large`, then changed to `flavor: small` at 1.0.1. The form (page 1) and the run log are from package 1.3.1 on VCF Automation 9.1.2, the others from package 1.2.0 on 9.1.1.
 
 | | |
 | --- | --- |
 | ![Run form, Resource Properties](screenshots/01-run-form-properties.png) | **Form, page 1:** pick the resource element, MIME type, version |
 | ![Run form, Edit here](screenshots/02-run-form-edit-content.png) | **Form, page 2:** edit the content |
-| ![Run log](screenshots/03-run-log.png) | **Run log:** content committed, version 1.0.0 -> 1.0.1 |
+| ![Run log](screenshots/03-run-log.png) | **Run log:** previous content, version 1.0.0 -> 1.0.1, updated content (set **Severity** to **DEBUG** to see the content) |
 | ![Resource element after the save](screenshots/04-resource-general.png) | **Resource element:** new content, version 1.0.1, description kept |
 | ![Version history](screenshots/05-resource-version-history.png) | **Version History:** every save is there (two entries per run: content, then version and description) |
 
@@ -76,7 +76,7 @@ Version 1.2.0: VCF Operations Orchestrator 9.1.1 (build 25643527) embedded in VC
 
 - `resourceElement.id` is undefined in scripting, so the action uses `System.getObjectId(resourceElement)`.
 - The metadata `PUT` needs `category-id` and `mime-type` in the body, otherwise it fails with "The target folder does not exist".
-- The REST upload ignores the `Content-Type` you send for the file and picks the MIME type from the file name: `.ps1` becomes `application/octet-stream`, `.yaml` becomes `application/x-yaml`. The metadata `PUT` can't change it. Setting `resourceElement.mimeType` after the upload does. (The screenshots are from 1.2.0, so they show `application/x-yaml`.)
+- The REST upload ignores the `Content-Type` you send for the file and picks the MIME type from the file name: `.ps1` becomes `application/octet-stream`, `.yaml` becomes `application/x-yaml`. The metadata `PUT` can't change it. Setting `resourceElement.mimeType` after the upload does. (The screenshots show `application/x-yaml`, the type picked for the `.yaml` file.)
 - The upload request needs `charset=UTF-8` in its `Content-Type` header. Without it, characters such as `é` or `₹` are damaged.
 - Each REST save creates two commits: one for the content, one for the metadata. The first still has the old version and the MIME type picked from the file name, so restore the newer one of the pair.
 - Version History stays empty for a resource element that the `.gitignore` of Orchestrator's active Git repository ignores. The save itself still works.
