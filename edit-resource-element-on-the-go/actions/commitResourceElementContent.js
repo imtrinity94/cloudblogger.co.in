@@ -1,5 +1,5 @@
 /**
- * @action commitResourceElementContent (1.2.2)
+ * @action commitResourceElementContent (1.3.1)
  * @module in.co.cloudblogger.resource
  * @param {ResourceElement} resourceElement - Resource element to update
  * @param {string} content - New text content
@@ -11,6 +11,7 @@
  *   MIME type and version. Keeps the element's description. With no default vRA host, or if the REST
  *   call fails, it falls back to the scripting API with a warning: the content is saved, but
  *   the save does not appear in version history and the version is not changed.
+ *   Prints the previous and the updated content with System.debug.
  */
 var logPrefix = "[CB][commitResourceElementContent] ";
 
@@ -28,6 +29,19 @@ if (version && !/^\d+\.\d+\.\d+$/.test(version)) {
 var resourceId = String(System.getObjectId(resourceElement));
 var basePath = "/vco/api/resources/" + resourceId;
 
+// Prints the stored content at debug level: once before the save (previous) and once after it (updated).
+// Remove the calls to this function if your resource elements hold passwords or other secrets.
+function debugStoredContent(label) {
+    try {
+        resourceElement.reload();
+        var stored = resourceElement.getContentAsMimeAttachment();
+        System.debug(logPrefix + label + " content of '" + resourceElement.name + "':\n" +
+            (stored && stored.content ? stored.content : "(empty)"));
+    } catch (debugError) {
+        System.warn(logPrefix + label + " content could not be read for the debug log (" + debugError + ").");
+    }
+}
+
 // Fallback: scripting API. Saves the content, but creates no version history entry
 // and cannot change the version.
 function saveWithScripting(reason) {
@@ -40,7 +54,10 @@ function saveWithScripting(reason) {
     attachment.content = content;
     resourceElement.setContentFromMimeAttachment(attachment);
     System.log(logPrefix + "Content saved for '" + resourceElement.name + "' (scripting API)");
+    debugStoredContent("Updated");
 }
+
+debugStoredContent("Previous");
 
 // 1. Find the vRA plug-in Default host (handles auth and certificates)
 var client = null;
@@ -137,3 +154,4 @@ try {
 } catch (metadataError) {
     System.warn(logPrefix + "Content is committed, but the version and description could not be updated or verified (" + metadataError + ").");
 }
+debugStoredContent("Updated");
