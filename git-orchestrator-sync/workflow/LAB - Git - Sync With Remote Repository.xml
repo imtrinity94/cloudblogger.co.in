@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<ns2:workflow xmlns:ns2="http://vmware.com/vco/workflow" root-name="item1" object-name="workflow:name=generic" id="9ed22f68-1d86-45df-8fb4-5e64b6e7b62c" editor-version="2.0" version="1.0.1" api-version="6.0.0" restartMode="1" resumeFromFailedMode="0">
+    <display-name>LAB - Git - Sync With Remote Repository</display-name>
+    <description>Two-way sync between this Orchestrator and its active Git repository. Pulls first when the branch has new commits, reads the state again, then pushes local changes. The push stops when a changed file is outside allowedPaths, so content that .gitignore should have kept out never leaves the server. Run it by hand or schedule it. With dryRun it only reports.
+
+1.0.1: allows o11n-README.txt, which Orchestrator adds to every repository itself.</description>
+    <position y="50.0" x="100.0"/>
+    <input>
+        <param name="dryRun" type="boolean">
+            <description>Only report the state, change nothing</description>
+        </param>
+        <param name="commitMessage" type="string">
+            <description>Commit message for the push. Empty = Automated sync plus the time</description>
+        </param>
+    </input>
+    <output>
+        <param name="summary" type="string">
+            <description>What the run did</description>
+        </param>
+    </output>
+    <attrib name="allowedPaths" type="Array/string">
+        <value encoded="n">[25:string#Workflows/LAB/Git/,31:string#Actions/com/sandbox/git/,22:string#o11n-README.txt]</value>
+    </attrib>
+    <attrib name="timeoutSec" type="number">
+        <value encoded="n">600.0</value>
+    </attrib>
+    <attrib name="ahead" type="number">
+        <value encoded="n">0.0</value>
+    </attrib>
+    <attrib name="behind" type="number">
+        <value encoded="n">0.0</value>
+    </attrib>
+    <attrib name="stateJson" type="string">
+        <value encoded="n"></value>
+    </attrib>
+    <workflow-item name="item0" type="end" end-mode="0" comparator="0">
+        <position y="140.0" x="1220.0"/>
+    </workflow-item>
+    <workflow-item name="item1" out-name="item2" type="task" comparator="0">
+        <display-name>Check Git state</display-name>
+        <script encoded="false">stateJson = System.getModule("com.sandbox.git").getGitState();
+var state = JSON.parse(stateJson);
+ahead = state.ahead || 0;
+behind = state.behind || 0;
+summary = "Start: ahead " + ahead + ", behind " + behind + ".";</script>
+        <in-binding/>
+        <out-binding>
+            <bind name="stateJson" type="string" export-name="stateJson"/>
+            <bind name="ahead" type="number" export-name="ahead"/>
+            <bind name="behind" type="number" export-name="behind"/>
+            <bind name="summary" type="string" export-name="summary"/>
+        </out-binding>
+        <position y="80.0" x="140.0"/>
+    </workflow-item>
+    <workflow-item name="item2" out-name="item3" alt-out-name="item4" type="custom-condition" comparator="0">
+        <display-name>Pull needed?</display-name>
+        <script encoded="false">return !dryRun &amp;&amp; behind &gt; 0;</script>
+        <in-binding>
+            <bind name="behind" type="number" export-name="behind"/>
+            <bind name="dryRun" type="boolean" export-name="dryRun"/>
+        </in-binding>
+        <position y="80.0" x="320.0"/>
+    </workflow-item>
+    <workflow-item name="item3" out-name="item4" type="task" comparator="0">
+        <display-name>Pull and re-check</display-name>
+        <script encoded="false">var git = System.getModule("com.sandbox.git");
+git.runGitRequest("pull", null, timeoutSec);
+// The pull changes localHead, so the state must be read again before a push
+stateJson = git.getGitState();
+var state = JSON.parse(stateJson);
+ahead = state.ahead || 0;
+behind = state.behind || 0;
+summary += " Pulled.";</script>
+        <in-binding>
+            <bind name="timeoutSec" type="number" export-name="timeoutSec"/>
+            <bind name="summary" type="string" export-name="summary"/>
+        </in-binding>
+        <out-binding>
+            <bind name="stateJson" type="string" export-name="stateJson"/>
+            <bind name="ahead" type="number" export-name="ahead"/>
+            <bind name="behind" type="number" export-name="behind"/>
+            <bind name="summary" type="string" export-name="summary"/>
+        </out-binding>
+        <position y="80.0" x="500.0"/>
+    </workflow-item>
+    <workflow-item name="item4" out-name="item5" alt-out-name="item6" type="custom-condition" comparator="0">
+        <display-name>Push needed?</display-name>
+        <script encoded="false">return !dryRun &amp;&amp; ahead &gt; 0;</script>
+        <in-binding>
+            <bind name="ahead" type="number" export-name="ahead"/>
+            <bind name="dryRun" type="boolean" export-name="dryRun"/>
+        </in-binding>
+        <position y="80.0" x="680.0"/>
+    </workflow-item>
+    <workflow-item name="item5" out-name="item6" type="task" comparator="0">
+        <display-name>Check paths and push</display-name>
+        <script encoded="false">var state = JSON.parse(stateJson);
+var files = state.modifiedFiles || [];
+var blocked = [];
+for (var i = 0; i &lt; files.length; i++) {
+    var path = files[i].updateType === "DELETE" ? files[i].oldPath : files[i].newPath;
+    var allowed = false;
+    for (var j = 0; j &lt; allowedPaths.length; j++) {
+        if (String(path).indexOf(allowedPaths[j]) === 0) {
+            allowed = true;
+        }
+    }
+    if (!allowed) {
+        blocked.push(path);
+    }
+}
+if (blocked.length &gt; 0) {
+    throw "[LAB][gitSync] Push stopped, " + blocked.length + " file(s) outside allowedPaths, for example: " +
+        blocked.slice(0, 5).join(", ");
+}
+var body = {
+    localHead: state.localHead,
+    message: commitMessage ? commitMessage : "Automated sync " + new Date().toISOString()
+};
+System.getModule("com.sandbox.git").runGitRequest("push", JSON.stringify(body), timeoutSec);
+summary += " Pushed " + files.length + " file(s).";</script>
+        <in-binding>
+            <bind name="stateJson" type="string" export-name="stateJson"/>
+            <bind name="allowedPaths" type="Array/string" export-name="allowedPaths"/>
+            <bind name="commitMessage" type="string" export-name="commitMessage"/>
+            <bind name="timeoutSec" type="number" export-name="timeoutSec"/>
+            <bind name="summary" type="string" export-name="summary"/>
+        </in-binding>
+        <out-binding>
+            <bind name="summary" type="string" export-name="summary"/>
+        </out-binding>
+        <position y="80.0" x="860.0"/>
+    </workflow-item>
+    <workflow-item name="item6" out-name="item0" type="task" comparator="0">
+        <display-name>Report</display-name>
+        <script encoded="false">if (dryRun) {
+    summary += " Dry run, nothing changed.";
+} else {
+    var state = JSON.parse(System.getModule("com.sandbox.git").getGitState());
+    summary += " End: ahead " + (state.ahead || 0) + ", behind " + (state.behind || 0) + ".";
+}
+System.log("[LAB][gitSync] " + summary);</script>
+        <in-binding>
+            <bind name="dryRun" type="boolean" export-name="dryRun"/>
+            <bind name="summary" type="string" export-name="summary"/>
+        </in-binding>
+        <out-binding>
+            <bind name="summary" type="string" export-name="summary"/>
+        </out-binding>
+        <position y="80.0" x="1040.0"/>
+    </workflow-item>
+    <presentation/>
+</ns2:workflow>
