@@ -32,7 +32,7 @@ The `actions/` folder has every script as a plain `.js` file, and `workflows/` h
 
 ## Screenshots
 
-From real runs: `lab-vm-settings.yaml` saved at 1.0.0 with `flavor: large`, then changed to `flavor: small` at 1.0.1. The form (page 1) and the run log are from package 1.3.1 on VCF Automation 9.1.2, the others from package 1.2.0 on 9.1.1.
+From a real run of package 1.3.1 on VCF Automation 9.1.2: `lab-vm-settings.yaml` saved at 1.0.0 with `flavor: large`, then changed to `flavor: small` at 1.0.1.
 
 | | |
 | --- | --- |
@@ -40,7 +40,7 @@ From real runs: `lab-vm-settings.yaml` saved at 1.0.0 with `flavor: large`, then
 | ![Run form, Edit here](screenshots/02-run-form-edit-content.png) | **Form, page 2:** edit the content |
 | ![Run log](screenshots/03-run-log.png) | **Run log:** previous content, version 1.0.0 -> 1.0.1, updated content (set **Severity** to **DEBUG** to see the content) |
 | ![Resource element after the save](screenshots/04-resource-general.png) | **Resource element:** new content, version 1.0.1, description kept |
-| ![Version history](screenshots/05-resource-version-history.png) | **Version History:** every save is there (two entries per run: content, then version and description) |
+| ![Version history](screenshots/05-resource-version-history.png) | **Version History:** every save is there (two entries per run: content, then version and description). The oldest 1.0.1 is from resetting the example before this run |
 
 ## How saving works
 
