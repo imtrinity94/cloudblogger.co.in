@@ -1,0 +1,358 @@
+layout:
+  pages:
+  - id: page_general
+    title: General
+    state: {}
+    sections:
+    - id: section_project
+      fields:
+      - id: project
+        display: combobox
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_deploymentName
+      fields:
+      - id: deploymentName
+        display: textField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_vmName
+      fields:
+      - id: vmName
+        display: textField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_cpuCount
+      fields:
+      - id: cpuCount
+        display: integerField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_memoryGb
+      fields:
+      - id: memoryGb
+        display: integerField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_osUser
+      fields:
+      - id: osUser
+        display: textField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_sshPublicKey
+      fields:
+      - id: sshPublicKey
+        display: textArea
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+  - id: page_database
+    title: Database
+    state: {}
+    sections:
+    - id: section_dbVersion
+      fields:
+      - id: dbVersion
+        display: dropDown
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_dbName
+      fields:
+      - id: dbName
+        display: textField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_dbAdminUser
+      fields:
+      - id: dbAdminUser
+        display: textField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_dbClientNetwork
+      fields:
+      - id: dbClientNetwork
+        display: textField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+  - id: page_storage
+    title: Storage
+    state: {}
+    sections:
+    - id: section_bootDiskGb
+      fields:
+      - id: bootDiskGb
+        display: integerField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_dataDiskGb
+      fields:
+      - id: dataDiskGb
+        display: integerField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+  - id: page_network
+    title: Network
+    state: {}
+    sections:
+    - id: section_ipAddress
+      fields:
+      - id: ipAddress
+        display: textField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_prefixLength
+      fields:
+      - id: prefixLength
+        display: integerField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_gateway
+      fields:
+      - id: gateway
+        display: textField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_dnsServers
+      fields:
+      - id: dnsServers
+        display: textField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+    - id: section_dnsDomain
+      fields:
+      - id: dnsDomain
+        display: textField
+        state:
+          visible: true
+          read-only: false
+        signpostPosition: right-middle
+schema:
+  project:
+    label: Project
+    type:
+      dataType: string
+      isMultiple: false
+    valueList:
+      id: projects
+      type: scriptAction
+    constraints:
+      required: true
+  deploymentName:
+    label: Deployment name
+    type:
+      dataType: string
+      isMultiple: false
+    constraints:
+      required: true
+      max-value: 80
+  vmName:
+    label: VM name
+    signpost: VM name and guest hostname. Lowercase letters, digits and hyphens.
+    type:
+      dataType: string
+      isMultiple: false
+    default: mongo01
+    constraints:
+      required: true
+      pattern:
+        value: ^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$
+        message: Lowercase letters, digits and hyphens; start with a letter
+  cpuCount:
+    label: vCPUs
+    type:
+      dataType: integer
+      isMultiple: false
+    default: 2
+    constraints:
+      required: true
+      min-value: 2
+      max-value: 32
+  memoryGb:
+    label: Memory (GB)
+    type:
+      dataType: integer
+      isMultiple: false
+    default: 8
+    constraints:
+      required: true
+      min-value: 4
+      max-value: 256
+  osUser:
+    label: Linux admin user
+    signpost: Created in the VM with sudo rights. Logs in with the SSH key only.
+    type:
+      dataType: string
+      isMultiple: false
+    default: dbops
+    constraints:
+      required: true
+      pattern:
+        value: ^(?!root$)[a-z_][a-z0-9_-]{1,30}$
+        message: Lowercase letters, digits, hyphen and underscore; not root
+  sshPublicKey:
+    label: SSH public key
+    signpost: The content of your .pub file, one line.
+    type:
+      dataType: string
+      isMultiple: false
+    constraints:
+      required: true
+      pattern:
+        value: ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+) [A-Za-z0-9+/=]+( [A-Za-z0-9@._-]+)?$
+        message: Paste the whole line of the .pub file
+  dbVersion:
+    label: MongoDB version
+    type:
+      dataType: string
+      isMultiple: false
+    default: '8.0'
+    valueList:
+    - label: MongoDB 8.0
+      value: '8.0'
+    - label: MongoDB 9.0
+      value: '9.0'
+    constraints:
+      required: true
+  dbName:
+    label: Database name
+    type:
+      dataType: string
+      isMultiple: false
+    default: appdb
+    constraints:
+      required: true
+      pattern:
+        value: ^(?!(admin|local|config)$)[a-z][a-z0-9_]{0,29}$
+        message: Lowercase letters, digits and underscore; not admin, local or config
+  dbAdminUser:
+    label: Database admin user
+    type:
+      dataType: string
+      isMultiple: false
+    default: dbadmin
+    constraints:
+      required: true
+      pattern:
+        value: ^(?!(root|admin|local|config)$)[a-z][a-z0-9_]{0,29}$
+        message: Lowercase letters, digits and underscore; not root, admin, local or config
+  dbClientNetwork:
+    label: Allowed client network
+    signpost: Network that may connect to the database, for example 192.0.2.0/24. Blank = only from the VM itself.
+    type:
+      dataType: string
+      isMultiple: false
+    constraints:
+      pattern:
+        value: ^$|^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])/([8-9]|[12][0-9]|3[0-2])$
+        message: Write it as network/prefix, for example 192.0.2.0/24, or leave it blank
+  bootDiskGb:
+    label: Boot disk (GB)
+    signpost: Must not be smaller than the disk of the image.
+    type:
+      dataType: integer
+      isMultiple: false
+    default: 40
+    constraints:
+      required: true
+      min-value: 40
+      max-value: 500
+  dataDiskGb:
+    label: Data disk (GB)
+    signpost: Separate disk for the database files.
+    type:
+      dataType: integer
+      isMultiple: false
+    default: 50
+    constraints:
+      required: true
+      min-value: 10
+      max-value: 2000
+  ipAddress:
+    label: IP address
+    type:
+      dataType: string
+      isMultiple: false
+    constraints:
+      required: true
+      pattern:
+        value: ^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$
+        message: Not a valid IPv4 address
+  prefixLength:
+    label: Prefix length
+    signpost: 24 = 255.255.255.0
+    type:
+      dataType: integer
+      isMultiple: false
+    default: 24
+    constraints:
+      required: true
+      min-value: 8
+      max-value: 30
+  gateway:
+    label: Gateway
+    type:
+      dataType: string
+      isMultiple: false
+    constraints:
+      required: true
+      pattern:
+        value: ^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$
+        message: Not a valid IPv4 address
+  dnsServers:
+    label: DNS servers
+    signpost: Comma separated.
+    type:
+      dataType: string
+      isMultiple: false
+    constraints:
+      required: true
+      pattern:
+        value: ^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(, ?((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]))*$
+        message: IPv4 addresses, comma separated
+  dnsDomain:
+    label: DNS domain
+    type:
+      dataType: string
+      isMultiple: false
+    default: example.com
+    constraints:
+      required: true
+      pattern:
+        value: ^[a-z0-9.-]+$
+        message: Lowercase letters, digits, dots and hyphens
+options:
+  externalValidations: []

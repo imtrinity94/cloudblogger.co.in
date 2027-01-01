@@ -1,0 +1,15 @@
+{
+  "type": "RUNNABLE",
+  "eventTopicId": "compute.provision.post",
+  "name": "LAB - CompProv Post - Wait for Database",
+  "description": "Holds the request until the database in the VM is ready, and fails it with the reason when the install fails.",
+  "blocking": true,
+  "criteria": "event.data.customProperties['waitForDatabase'] === 'mongodb'",
+  "timeout": 60,
+  "broadcast": false,
+  "priority": 10,
+  "disabled": false,
+  "contextual": false,
+  "runnableType": "extensibility.vro",
+  "runnableId": "e2161ecc-616a-40eb-b832-d324bc2720c1"
+}
