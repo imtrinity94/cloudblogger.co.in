@@ -19,21 +19,22 @@ Companion to the cloudblogger.co.in post *Custom disks with drive letters and la
 | `workflow/configure-windows-disks.js` | Script of the workflow `LAB - EBS - CompProv Post - Configure Windows Disks` (1.1.0) |
 | `guest-scripts/lab-windows-custom-disks.ps1` | Guest script: matches disks by SCSI address, sets letter and label |
 | `guest-scripts/lab-windows-disk-check.ps1` | Read-only check: volumes, labels, disk states, last boot |
-| `package/in.co.cloudblogger.windowscustomdisks_v1.1.0_20261129.package` | vRO package (config element exported without the password) |
+| `package/in.co.cloudblogger.windowscustomdisks_v1.2.0_20270101.package` | vRO package for both variants (config element exported without the password). v1.1.0 holds only the first variant |
 
 Orchestrator objects in the package:
 
 | Object | Name |
 | --- | --- |
 | Workflow | `LAB - EBS - CompProv Post - Configure Windows Disks` (folder `LAB/02 Subscriptions/Storage`) |
+| Workflow | `LAB - EBS - CompProv Post - Prepare Windows Disks` (same folder, for the simpler variant) |
 | Workflow | `Guest OS Script Engine`: runs a script from a resource element in the guest through VMware Tools |
 | Action | `com.vmware.coe.vcenter.vm.guest/getVmGuestFamily` (used by Guest OS Script Engine) |
-| Resource elements | `LAB/Scripts/lab-windows-custom-disks.ps1`, `LAB/Scripts/lab-windows-disk-check.ps1`, `cmdANSI.exe` |
+| Resource elements | `LAB/Scripts/lab-windows-custom-disks.ps1`, `LAB/Scripts/lab-windows-prepare-disks.ps1`, `LAB/Scripts/lab-windows-disk-check.ps1`, `cmdANSI.exe` |
 | Config element | `LAB/Windows/LAB_WindowsGuest` (`guestUsername`, `guestPassword`; the password is not exported) |
 
 ## Simpler variant: bigger C: and any number of data disks
 
-Two inputs only, a boot disk size and a list of data disks. The guest script extends C: (moving the recovery tools to C: first when a Recovery partition is in the way) and brings every data disk online. Use it when nobody needs a fixed SCSI address, letter or label.
+Two inputs only, a boot disk size and a list of data disks. The guest script extends C: (when a Recovery partition is in the way, it is moved to the end of the disk) and brings every data disk online. Use it when nobody needs a fixed SCSI address, letter or label.
 
 | Path | What it is |
 | --- | --- |
@@ -41,14 +42,17 @@ Two inputs only, a boot disk size and a list of data disks. The guest script ext
 | `workflow/prepare-windows-disks.js` | Script of the workflow `LAB - EBS - CompProv Post - Prepare Windows Disks` |
 | `guest-scripts/lab-windows-prepare-disks.ps1` | Guest script: extends C:, prepares the data disks, no inputs |
 
-These files are not in the vRO package. To set it up:
+The workflow and the guest script are in the vRO package from v1.2.0. To set it up:
 
-1. Import the package (it brings Guest OS Script Engine and the config element) and set `guestPassword`.
-2. Add `lab-windows-prepare-disks.ps1` as a resource element in `LAB/Scripts`.
-3. Create the workflow with one input, `inputProperties` (Properties), and one scriptable task holding `prepare-windows-disks.js`.
-4. Create the cloud template, and a blocking Compute post provision subscription with the condition `event.data.customProperties['labPrepareDisks'] === 'windows'`.
+1. Import the package and set `guestPassword` in `LAB/Windows/LAB_WindowsGuest`.
+2. Create a cloud template from `cloud-template/lab-windows-boot-and-data-disks.yaml`. Change the VM name, `imageRef`, the `customizationSpec` name and the network tag for your environment.
+3. Create a blocking Compute post provision subscription (timeout 60 minutes) for the workflow `LAB - EBS - CompProv Post - Prepare Windows Disks`, with the condition `event.data.customProperties['labPrepareDisks'] === 'windows'`.
 
-Tested on Orchestrator 9.1.2 (build 25907470) and Windows Server 2022: the guest script and both inputs, as part of a larger template and workflow. The trimmed template and workflow here were not deployed on their own. One run prepares about 35 new disks; run the script again for more. Not tested: Windows Server 2019 and 2025, BitLocker, MBR boot disks.
+Tested end to end on Orchestrator 9.1.2 (build 25907470) with new Windows Server 2022 VMs: a 90 GB boot disk with two data disks, a 100 GB boot disk with ten data disks (two VMs), and a second run on the same VM.
+
+- Drive letters follow the order in which Windows finds the disks, not the order on the form. Use the first variant when a disk needs a specific letter.
+- The script stops starting new disks after four minutes. Ten disks took 101 seconds on one VM and 195 on another. Run the script again for the rest.
+- Not tested: Windows Server 2019 and 2025, BitLocker, MBR boot disks.
 
 ## Setup
 

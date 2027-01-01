@@ -21,7 +21,8 @@ function Write-Log {
 # -------------------------------------------------------------- Disks
 # Works out everything from what Windows reports; no disk or partition number is fixed here.
 #   Boot disk : C: is extended when there is unallocated space at the end of its disk. A Recovery partition
-#               behind C: is found by its type, and removed only if Windows first moved its recovery tools to C:.
+#               behind C: is found by its type and moved to the end of the disk, so that C: can grow. That happens
+#               only if Windows could first save its recovery tools to C:.
 #   Data disks: from 0 to any number. Offline ones are brought online. Only disks without any partition get one
 #               NTFS volume, on the next free drive letter, or under C:\DataDisks when the letters run out.
 # Never touched: disks that hold partitions (only brought online), clustered disks, iSCSI and Fibre Channel disks.
@@ -57,37 +58,70 @@ function Expand-SystemDrive {
         return
     }
 
-    $removed = $false
-    if ($after.Count -gt 0) {
-        # Every partition behind C: must be a small Recovery partition, otherwise hands off
-        $other = @($after | Where-Object { -not (Test-RecoveryPartition $_) -or $_.Size -gt 5GB })
-        if ($other.Count -gt 0) {
-            Write-DiskWarning ('{0}: not extended, partition {1} behind it is not a normal Recovery partition' -f $letter, $other[0].PartitionNumber)
-            return
-        }
-        # Windows moves the recovery image to C: when the tools are switched off
-        & cmd.exe /c 'reagentc.exe /disable >nul 2>&1'
-        if (-not (Test-Path (Join-Path $env:windir 'System32\Recovery\Winre.wim'))) {
-            & cmd.exe /c 'reagentc.exe /enable >nul 2>&1'
-            Write-DiskWarning ('{0}: not extended, the recovery image could not be saved to {0}: first' -f $letter)
+    if ($after.Count -eq 0) {
+        Resize-Partition -DriveLetter $letter -Size (Get-PartitionSupportedSize -DriveLetter $letter).SizeMax
+        Write-Log ('Disks: {0}: extended to {1:N1} GB' -f $letter, ((Get-Partition -DriveLetter $letter).Size / 1GB))
+        return
+    }
+
+    # Every partition behind C: must be a small Recovery partition, otherwise hands off
+    $other = @($after | Where-Object { -not (Test-RecoveryPartition $_) -or $_.Size -gt 5GB })
+    if ($other.Count -gt 0) {
+        Write-DiskWarning ('{0}: not extended, partition {1} behind it is not a normal Recovery partition' -f $letter, $other[0].PartitionNumber)
+        return
+    }
+
+    # Windows saves the recovery image to C: when the tools are switched off
+    & cmd.exe /c 'reagentc.exe /disable >nul 2>&1'
+    $image = Join-Path $env:windir 'System32\Recovery\Winre.wim'
+    if (-not (Test-Path $image)) {
+        & cmd.exe /c 'reagentc.exe /enable >nul 2>&1'
+        Write-DiskWarning ('{0}: not extended, the recovery image could not be saved to {0}: first' -f $letter)
+        return
+    }
+
+    try {
+        # New Recovery partition: as large as the old one, or the image plus 300 MB for updates
+        $oldSize = ($after | Measure-Object -Property Size -Sum).Sum
+        $newSize = [math]::Ceiling([math]::Max($oldSize, (Get-Item $image -Force).Length + 300MB) / 1MB) * 1MB
+        if (($tail + $oldSize - $newSize) -lt 100MB) {
+            Write-DiskWarning ('{0}: not extended, no room for the Recovery partition behind it' -f $letter)
             return
         }
         foreach ($part in $after) {
             Remove-Partition -DiskNumber $disk.Number -PartitionNumber $part.PartitionNumber -Confirm:$false
-            Write-Log ('Disks: removed Recovery partition {0} ({1:N0} MB)' -f $part.PartitionNumber, ($part.Size / 1MB))
         }
-        $removed = $true
-    }
-
-    try {
-        Resize-Partition -DriveLetter $letter -Size (Get-PartitionSupportedSize -DriveLetter $letter).SizeMax
+        $max = (Get-PartitionSupportedSize -DriveLetter $letter).SizeMax
+        Resize-Partition -DriveLetter $letter -Size ([math]::Floor(($max - $newSize) / 1MB) * 1MB)
         Write-Log ('Disks: {0}: extended to {1:N1} GB' -f $letter, ((Get-Partition -DriveLetter $letter).Size / 1GB))
+
+        $new = New-Partition -DiskNumber $disk.Number -UseMaximumSize
+        $new | Format-Volume -FileSystem NTFS -NewFileSystemLabel 'Recovery' -Confirm:$false | Out-Null
+        # Only diskpart can set the Recovery type together with the flags that hide and protect the partition
+        $commands = @(('select disk {0}' -f $disk.Number), ('select partition {0}' -f $new.PartitionNumber))
+        if ($disk.PartitionStyle -eq 'GPT') {
+            $commands += 'set id=de94bba4-06d1-4d40-a16a-bfd50179d6ac override', 'gpt attributes=0x8000000000000001'
+        }
+        else { $commands += 'set id=27 override' }
+        $commands | & diskpart.exe | Out-Null
+        Update-HostStorageCache
+        $check = Get-Partition -DiskNumber $disk.Number | Where-Object { $_.Offset -eq $new.Offset }
+        if (Test-RecoveryPartition $check) {
+            Write-Log ('Disks: Recovery partition moved to the end of the disk ({0:N0} MB)' -f ($check.Size / 1MB))
+        }
+        else { Write-DiskWarning ('partition {0} could not be marked as a Recovery partition' -f $new.PartitionNumber) }
     }
     finally {
-        if ($removed) {
-            & cmd.exe /c 'reagentc.exe /enable >nul 2>&1'
-            if ($LASTEXITCODE -eq 0) { Write-Log ('Disks: recovery tools now run from {0}:' -f $letter) }
-            else { Write-DiskWarning ('recovery tools stay off, reagentc returned {0}' -f $LASTEXITCODE) }
+        & cmd.exe /c 'reagentc.exe /enable >nul 2>&1'
+        if ($LASTEXITCODE -ne 0) { Write-DiskWarning ('recovery tools stay off, reagentc returned {0}' -f $LASTEXITCODE) }
+        else {
+            # The location has the form ...\harddisk0\partition4\Recovery\WindowsRE in every display language
+            $info  = (& cmd.exe /c 'reagentc.exe /info 2>nul') -join ' '
+            $where = [regex]::Match($info, 'harddisk(\d+)\\partition(\d+)')
+            $toolsPartition = $null
+            if ($where.Success) { $toolsPartition = Get-Partition -DiskNumber ([int]$where.Groups[1].Value) -PartitionNumber ([int]$where.Groups[2].Value) -ErrorAction SilentlyContinue }
+            if ($toolsPartition -and (Test-RecoveryPartition $toolsPartition)) { Write-Log 'Disks: recovery tools are on and run from the Recovery partition' }
+            else { Write-DiskWarning 'recovery tools are on, but do not run from the Recovery partition' }
         }
     }
 }

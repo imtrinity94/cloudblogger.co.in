@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1 - 2027-01-01
+- `lab-windows-prepare-disks.ps1`: a Recovery partition behind C: is now moved to the end of the disk. Before, it was removed and the recovery tools ran from C:.
+- Added the vRO package `in.co.cloudblogger.windowscustomdisks_v1.2.0_20270101.package` with both variants, including the new guest script.
+
 ## 1.2.0 - 2027-01-01
 - Added a simpler variant that extends C: and brings any number of data disks online: cloud template, workflow script and guest script. Not in the vRO package.
 
