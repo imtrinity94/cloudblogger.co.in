@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.0 - 2027-01-01
+- Added a simpler variant that extends C: and brings any number of data disks online: cloud template, workflow script and guest script. Not in the vRO package.
+
 ## 1.1.0 - 2026-11-29
 - Added the vRO package `in.co.cloudblogger.windowscustomdisks_v1.1.0_20261129.package` (workflow, Guest OS Script Engine, guest scripts, config element without the password).
 

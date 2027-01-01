@@ -1,0 +1,63 @@
+formatVersion: 1
+# LAB - Windows - Boot and Data Disks
+# Two inputs: the boot disk size and a list of data disks. VCFA grows and attaches the disks in vSphere,
+# then the Compute Post Provision subscription "LAB - CompProv Post - Prepare Windows Disks" extends C:
+# and brings the data disks online inside Windows.
+inputs:
+  bootDiskGb:
+    type: integer
+    title: Boot disk size (GB)
+    description: Leave 0 to keep the image size. Can only be larger than the image disk.
+    minimum: 0
+    maximum: 2000
+    default: 0
+  dataDisks:
+    type: array
+    title: Data disks
+    description: One row per disk. Leave empty for none.
+    default: []
+    items:
+      type: object
+      properties:
+        diskName:
+          type: string
+          title: Disk name
+          maxLength: 20
+        sizeGb:
+          type: integer
+          title: Size (GB)
+          minimum: 1
+          maximum: 15000
+          default: 10
+resources:
+  data-disk:
+    type: Cloud.vSphere.Disk
+    # Needed so name and size are evaluated per row (count.index), not once for all
+    allocatePerInstance: true
+    properties:
+      count: ${length(input.dataDisks)}
+      name: ${input.dataDisks[count.index].diskName}
+      capacityGb: ${input.dataDisks[count.index].sizeGb}
+      provisioningType: thin
+  win-vm:
+    type: Cloud.vSphere.Machine
+    properties:
+      name: lab-win-disks10
+      imageRef: windows2022_template
+      cpuCount: 2
+      totalMemoryMB: 4096
+      customizationSpec: windows
+      storage:
+        bootDiskCapacityInGB: '${input.bootDiskGb > 0 ? input.bootDiskGb : null}'
+      attachedDisks: ${map_to_object(resource.data-disk[*].id, "source")}
+      networks:
+        - network: ${resource.mgmt-net.id}
+          assignment: static
+      # Read by the Compute Post Provision subscription
+      labPrepareDisks: windows
+  mgmt-net:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: net:lab-vm-mgmt

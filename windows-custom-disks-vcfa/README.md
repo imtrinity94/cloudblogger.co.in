@@ -31,6 +31,25 @@ Orchestrator objects in the package:
 | Resource elements | `LAB/Scripts/lab-windows-custom-disks.ps1`, `LAB/Scripts/lab-windows-disk-check.ps1`, `cmdANSI.exe` |
 | Config element | `LAB/Windows/LAB_WindowsGuest` (`guestUsername`, `guestPassword`; the password is not exported) |
 
+## Simpler variant: bigger C: and any number of data disks
+
+Two inputs only, a boot disk size and a list of data disks. The guest script extends C: (moving the recovery tools to C: first when a Recovery partition is in the way) and brings every data disk online. Use it when nobody needs a fixed SCSI address, letter or label.
+
+| Path | What it is |
+| --- | --- |
+| `cloud-template/lab-windows-boot-and-data-disks.yaml` | Cloud template `LAB - Windows - Boot and Data Disks` |
+| `workflow/prepare-windows-disks.js` | Script of the workflow `LAB - EBS - CompProv Post - Prepare Windows Disks` |
+| `guest-scripts/lab-windows-prepare-disks.ps1` | Guest script: extends C:, prepares the data disks, no inputs |
+
+These files are not in the vRO package. To set it up:
+
+1. Import the package (it brings Guest OS Script Engine and the config element) and set `guestPassword`.
+2. Add `lab-windows-prepare-disks.ps1` as a resource element in `LAB/Scripts`.
+3. Create the workflow with one input, `inputProperties` (Properties), and one scriptable task holding `prepare-windows-disks.js`.
+4. Create the cloud template, and a blocking Compute post provision subscription with the condition `event.data.customProperties['labPrepareDisks'] === 'windows'`.
+
+Tested on Orchestrator 9.1.2 (build 25907470) and Windows Server 2022: the guest script and both inputs, as part of a larger template and workflow. The trimmed template and workflow here were not deployed on their own. One run prepares about 35 new disks; run the script again for more. Not tested: Windows Server 2019 and 2025, BitLocker, MBR boot disks.
+
 ## Setup
 
 1. Import the package in Orchestrator (**Assets > Packages > Import**).
